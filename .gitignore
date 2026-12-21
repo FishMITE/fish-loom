@@ -25,3 +25,5 @@
 !/bootstrap
 
 /src/**/generated
+!/mite-patcher/
+/mite-patcher/build/
