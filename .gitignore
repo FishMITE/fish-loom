@@ -27,3 +27,5 @@
 /src/**/generated
 !/mite-patcher/
 /mite-patcher/build/
+**/bin/
+*.class
