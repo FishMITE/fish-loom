@@ -43,7 +43,7 @@ class FishRemapIntegrationTest extends FishIntegrationSpec {
 
 	def "named loader keeps bundled libraries and resources and skips the second game remap"() {
 		given:
-		def original = new File(loaderRepo, "org/moddedmite/FishLoader/4.0.0/FishLoader-4.0.0.jar")
+		def original = new File(loaderRepo, "org/moddedmite/FishLoader/4.0.1/FishLoader-4.0.1.jar")
 		def before = Checksum.of(original).sha256().hex()
 
 		when:

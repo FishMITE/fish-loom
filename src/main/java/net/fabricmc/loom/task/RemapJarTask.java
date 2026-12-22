@@ -49,6 +49,7 @@ import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.SourceSet;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
+import org.moddedmite.loom.FishLoomGradlePlugin;
 import org.moddedmite.loom.configuration.accesswidener.FishAccessWidener;
 import org.moddedmite.loom.configuration.mods.FishModMetadata;
 import org.slf4j.Logger;
@@ -152,6 +153,10 @@ public abstract class RemapJarTask extends AbstractRemapJarTask {
 				// or if the refmap should be remapped by mixin at runtime.
 				final var refmapRemapType = mixinAp ? ArtifactMetadata.MixinRemapType.MIXIN : ArtifactMetadata.MixinRemapType.STATIC;
 				params.getManifestAttributes().put(Constants.Manifest.MIXIN_REMAP_TYPE, refmapRemapType.manifestValue());
+			}
+
+			if (getFish().get()) {
+				params.getManifestAttributes().put("Fish-Loom-Version", FishLoomGradlePlugin.VERSION);
 			}
 
 			params.getFish().set(getFish());

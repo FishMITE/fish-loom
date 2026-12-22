@@ -61,6 +61,9 @@ class FishLoomPluginTest extends Specification {
 			"runClient",
 			"runServer"
 		])
+		project.repositories.ModdedMITEFishLoader.url.toString() == "https://maven.limingzxc.top/repository/maven-public/"
+		project.repositories.ModdedMITEMappings.url == project.repositories.ModdedMITEFishLoader.url
+		project.repositories.ModdedMITEInstallers.url.toString() == "https://maven.limingzxc.top/repository/maven-releases/"
 		project.java.toolchain.languageVersion.get().asInt() == 25
 		loom.minecraftJarConfiguration.get() == MinecraftJarConfiguration.MERGED
 		loom.productionNamespace.get() == "intermediary"
@@ -182,6 +185,28 @@ class FishLoomPluginTest extends Specification {
 		then:
 		def clientError = thrown(InvalidUserDataException)
 		clientError.message.contains("LWJGL 3")
+	}
+
+	def "reject ambiguous FishLoader input #version before resolution"() {
+		given:
+		def project = ProjectBuilder.builder().build()
+		project.pluginManager.apply("fish-loom")
+		project.dependencies.add("fishLoader", "org.moddedmite:FishLoader:" + version)
+
+		when:
+		project.fishLoom.loaderVersion.get()
+
+		then:
+		def error = thrown(InvalidUserDataException)
+		error.message.contains(expected)
+		project.configurations.fishLoader.state == Configuration.State.UNRESOLVED
+
+		where:
+		version           | expected
+		"4.+"             | "fixed"
+		"latest.release"  | "fixed"
+		"[4.0,5.0)"       | "fixed"
+		"4.0.1:lwjgl3"    | "classifier"
 	}
 
 	def "invalid Fish dependency declarations fail before resolution"() {

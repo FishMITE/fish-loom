@@ -26,6 +26,7 @@ package org.moddedmite.loom.configuration.mappings;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
@@ -42,12 +43,14 @@ import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.ExternalModuleDependency;
 import org.jspecify.annotations.Nullable;
 import org.moddedmite.loom.FishLoomGradlePlugin;
+import org.moddedmite.loom.FishRepositories;
 import org.moddedmite.loom.api.FishLoomExtension;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 import net.fabricmc.loom.LoomGradleExtension;
+import net.fabricmc.loom.configuration.DependencyInfo;
 import net.fabricmc.loom.configuration.providers.mappings.tiny.TinyJarInfo;
 import net.fabricmc.loom.util.Constants;
 import net.fabricmc.loom.util.ZipUtils;
@@ -73,12 +76,21 @@ public final class MiteMappings {
 		}
 	}
 
-	public static String identifier(Project project, String game, Path yarn) {
+	public static File resolve(DependencyInfo dependency) {
+		String help = "Cannot resolve " + dependency.getDepString() + ":v2. Check fishMappingsRepo for both the intermediary and Yarn v2 publications.";
+		return FishRepositories.resolve(help, () -> dependency.resolveFile().orElseThrow(() -> new InvalidUserDataException(help)));
+	}
+
+	public static Path intermediaryArchive(Project project) {
 		if (!(LoomGradleExtension.get(project).getIntermediateMappingsProvider() instanceof MiteIntermediaryMappingsProvider provider)) {
 			throw new InvalidUserDataException("Fish Loom requires the MITE intermediary provider");
 		}
 
-		Path intermediary = provider.getArchive().get().getAsFile().toPath();
+		return provider.getArchive().get().getAsFile().toPath();
+	}
+
+	public static String identifier(Project project, String game, Path yarn) {
+		Path intermediary = intermediaryArchive(project);
 		Path loader = project.getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile().toPath();
 		String mcpPath = project.getExtensions().getByType(FishLoomExtension.class).getRuntime().get().mappings().path();
 

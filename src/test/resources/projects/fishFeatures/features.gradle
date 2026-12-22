@@ -2,7 +2,9 @@ version = '1.0.0'
 base.archivesName = 'features'
 sourceSets.main.java.setSrcDirs(['features'])
 sourceSets.main.resources.setSrcDirs(['resources'])
-fishLoom.legacyAccessWidenerHeader = !providers.gradleProperty('modern').isPresent()
+if (providers.gradleProperty('legacyHeader').isPresent()) {
+	fishLoom.legacyAccessWidenerHeader = true
+}
 
 if (providers.gradleProperty('nest').isPresent()) {
 	repositories {

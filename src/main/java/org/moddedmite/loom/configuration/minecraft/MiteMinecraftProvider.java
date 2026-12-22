@@ -35,6 +35,7 @@ import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ValueSource;
 import org.gradle.api.provider.ValueSourceParameters;
 import org.moddedmite.loom.FishLoomGradlePlugin;
+import org.moddedmite.loom.FishRepositories;
 import org.moddedmite.patcher.MitePatcher;
 
 import net.fabricmc.loom.configuration.ConfigContext;
@@ -109,7 +110,9 @@ public final class MiteMinecraftProvider extends MergedMinecraftProvider {
 			// Only download the vanilla client. The installer already adds the dedicated server classes.
 			super.provideJars(javaVersion);
 			final Path client = super.getMinecraftClientJar().toPath();
-			final Path installer = getProject().getConfigurations().getByName(FishLoomGradlePlugin.INSTALLER).getSingleFile().toPath();
+			final var installers = getProject().getConfigurations().getByName(FishLoomGradlePlugin.INSTALLER);
+			final Path installer = FishRepositories.resolve("Cannot resolve org.moddedmite:mite-installer:" + game.installerVersion()
+					+ "@zip. Check fishInstallerRepo for the MITE installer ZIP.", installers::getSingleFile).toPath();
 			getProject().getLogger().lifecycle(":assembling {}", game.id());
 			MitePatcher.patch(client, installer, output);
 

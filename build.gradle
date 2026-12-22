@@ -10,7 +10,6 @@ plugins {
 	alias(libs.plugins.kotlin)
 	alias(libs.plugins.spotless)
 	alias(libs.plugins.retry)
-	alias(libs.plugins.remote.sign)
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -23,19 +22,7 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).all {
 	}
 }
 
-group = 'net.fabricmc'
-def baseVersion = '1.20'
-
 def ENV = System.getenv()
-if (ENV.BUILD_NUMBER) {
-	if (ENV.EXPERIMENTAL) {
-		version = baseVersion + '.0-alpha.' + ENV.BUILD_NUMBER
-	} else {
-		version = baseVersion + '.' + ENV.BUILD_NUMBER
-	}
-} else {
-	version = baseVersion + '.local'
-}
 
 // We must build against the version of Kotlin Gradle ships with.
 def props = new Properties()
@@ -204,15 +191,12 @@ jar {
 
 	manifest {
 		attributes 'Implementation-Version': project.version
+		attributes 'Specification-Version': project.fabricLoomVersion
 	}
 
 	from sourceSets.commonDecompiler.output.classesDirs
 	from sourceSets.cfr.output.classesDirs
 	from sourceSets.vineflower.output.classesDirs
-}
-
-base {
-	archivesName = project.name
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -223,6 +207,17 @@ java {
 	withSourcesJar()
 	sourceCompatibility = JavaVersion.VERSION_25
 	targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.named('sourcesJar') {
+	from project(':mite-patcher').file('src/main/java')
+	from sourceSets.commonDecompiler.allJava
+	from sourceSets.cfr.allJava
+	from sourceSets.vineflower.allJava
+}
+
+tasks.withType(Jar).configureEach {
+	from('LICENSE') { into 'META-INF' }
 }
 
 spotless {
@@ -267,6 +262,8 @@ codenarc {
 }
 
 gradlePlugin {
+	// Keep upstream descriptors for internal plugin application, without publishing their markers.
+	automatedPublishing = false
 	plugins {
 		fishLoom {
 			id = 'fish-loom'
@@ -341,7 +338,7 @@ def configureFishIntegration = { Test task ->
 
 tasks.register('verifyFishRuntime', Test) {
 	configureFishIntegration(it)
-	description = 'Test MITE-196 assembly, FishLoader 4.0.0 and offline client/server runtimes in Gradle TestKit.'
+	description = 'Test MITE-196 assembly, FishLoader 4.0.1 and offline client/server runtimes in Gradle TestKit.'
 	include '**/FishRuntimeIntegrationTest.class'
 }
 
@@ -394,6 +391,20 @@ fishFeatures.eachWithIndex { feature, index ->
 	}
 }
 
+tasks.register('verifyFishPublication', Test) {
+	configureFishIntegration(it)
+	description = 'Resolve the Fish Loom plugin marker in an independent Gradle build and assemble MITE-196.'
+	include '**/FishPublicationIntegrationTest.class'
+	dependsOn 'stageFishPublication'
+	systemProperty 'fish.test.pluginRepo', providers.gradleProperty('fishPluginRepo').map {
+		file(it).absolutePath
+	}.getOrElse(layout.buildDirectory.dir('fish-publication').get().asFile.absolutePath)
+	systemProperty 'fish.test.pluginVersion', project.version
+	systemProperty 'fish.test.fabricLoomVersion', project.fabricLoomVersion
+	mustRunAfter 'verifyFishRuntime', 'verifyFishMappings', 'verifyFishRemap'
+	fishFeatures.each { feature -> mustRunAfter "verifyFish${feature}" }
+}
+
 // Workaround https://github.com/gradle/gradle/issues/25898
 tasks.withType(Test).configureEach {
 	jvmArgs = [
@@ -413,72 +424,39 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.util.GradleVersion
-import org.w3c.dom.Document
-import org.w3c.dom.Element
-import org.w3c.dom.Node
 
 publishing {
 	publications {
-		if (!ENV.EXPERIMENTAL) {
-			// Also publish a snapshot so people can use the latest version if they wish
-			snapshot(MavenPublication) { publication ->
-				groupId = project.group
-				artifactId = project.base.archivesName.get()
-				version = baseVersion + '-SNAPSHOT'
-
-				from components.java
-			}
-
-			def markerDependencyVersion = project.version.toString()
-
-			gradlePlugin.plugins.forEach { plugin ->
-				// Manually crate the plugin marker for snapshot versions
-				it.create(plugin.id + "SnapshotMarker", MavenPublication) { publication ->
-					groupId = plugin.id
-					artifactId = plugin.id + '.gradle.plugin'
-					version = baseVersion + '-SNAPSHOT'
-
-					pom.withXml({
-						// Based off org.gradle.plugin.devel.plugins.MavenPluginPublishPlugin
-						Element root = asElement()
-						Document document = root.getOwnerDocument()
-						Node dependencies = root.appendChild(document.createElement('dependencies'))
-						Node dependency = dependencies.appendChild(document.createElement('dependency'))
-						Node groupId = dependency.appendChild(document.createElement('groupId'))
-						groupId.setTextContent('net.fabricmc')
-						Node artifactId = dependency.appendChild(document.createElement('artifactId'))
-						artifactId.setTextContent('fabric-loom')
-						Node version = dependency.appendChild(document.createElement('version'))
-						version.setTextContent(markerDependencyVersion)
-					})
+		pluginMaven(MavenPublication) {
+			from components.java
+			pom {
+				name = 'Fish Loom'
+				description = project.description
+				url = project.url
+				licenses {
+					license {
+						name = 'MIT'
+						url = 'https://opensource.org/licenses/MIT'
+					}
 				}
+			}
+		}
+		fishLoomPluginMarkerMaven(MavenPublication) {
+			def pluginId = gradlePlugin.plugins.fishLoom.id
+			groupId = pluginId
+			artifactId = pluginId + '.gradle.plugin'
+			def implementation = publishing.publications.pluginMaven
+			def coordinates = [groupId: implementation.groupId, artifactId: implementation.artifactId, version: implementation.version]
+			pom.withXml {
+				def dependency = asNode().appendNode('dependencies').appendNode('dependency')
+				coordinates.each { key, value -> dependency.appendNode(key, value) }
 			}
 		}
 	}
 	repositories {
 		maven {
-			if (ENV.MAVEN_URL) {
-				url ENV.MAVEN_URL
-				credentials {
-					username ENV.MAVEN_USERNAME
-					password ENV.MAVEN_PASSWORD
-				}
-			}
-		}
-	}
-}
-
-if (providers.environmentVariable('SIGNING_SERVER').present) {
-	remoteSign {
-		requestUrl = providers.environmentVariable('SIGNING_SERVER')
-		pgpAuthKey = providers.environmentVariable('SIGNING_PGP_KEY')
-	}
-
-	afterEvaluate {
-		remoteSign.sign(publishing.publications.pluginMaven)
-
-		if (!ENV.EXPERIMENTAL) {
-			remoteSign.sign(publishing.publications.snapshot)
+			name = 'Test'
+			url = layout.buildDirectory.dir('test-maven')
 		}
 	}
 }
@@ -591,6 +569,11 @@ abstract class WriteActionsTestMatrix extends DefaultTask {
 
 		integrationTestDirectory.get().asFile.eachFile {
 			if (it.name.endsWith("Test.groovy")) {
+				if (it.name.startsWith("Fish") && it.name.endsWith("IntegrationTest.groovy")) {
+					// These opt-in suites need a local MITE toolchain and are excluded from test.
+					return
+				}
+
 				if (it.name.endsWith("ReproducibleBuildTest.groovy")) {
 					// This test gets a special case to run across all os's
 					return
@@ -617,5 +600,6 @@ abstract class WriteActionsTestMatrix extends DefaultTask {
 	}
 }
 
+apply from: rootProject.file('gradle/fish-publication.gradle')
 apply from: rootProject.file('gradle/versions.gradle')
 apply from: rootProject.file('gradle/package-info.gradle')

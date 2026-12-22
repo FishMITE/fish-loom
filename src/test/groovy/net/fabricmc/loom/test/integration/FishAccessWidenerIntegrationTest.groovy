@@ -38,7 +38,7 @@ class FishAccessWidenerIntegrationTest extends FishFeatureSpec {
 		def named = new String(ZipUtils.unpack(consume().toPath(), path)).replace('\t', ' ')
 
 		then:
-		mcp.startsWith("accessWidener v2 named")
+		mcp.startsWith("accessWidener v2 intermediary")
 		mcp.contains("net/minecraft/Locale translateKeyPrivate")
 		mcp.contains("net/minecraft/Locale field_135032_a")
 		named.contains("net/minecraft/client/resource/language/TranslationStorage translate ")
@@ -89,11 +89,17 @@ class FishAccessWidenerIntegrationTest extends FishFeatureSpec {
 		file.text = original
 	}
 
-	def "write the standard production header on request"() {
+	def "write a legacy header on request or for the original Maven release"() {
 		when:
-		runBuild("remapJar", "-Pmodern")
+		runBuild("remapJar", option)
 
 		then:
-		new String(ZipUtils.unpack(artifact().toPath(), "features.accesswidener")).replace('\t', ' ').startsWith("accessWidener v2 intermediary")
+		new String(ZipUtils.unpack(artifact().toPath(), "features.accesswidener")).replace('\t', ' ').startsWith("accessWidener v2 named")
+
+		where:
+		option << [
+			"-PlegacyHeader",
+			"-Poriginal"
+		]
 	}
 }

@@ -1,0 +1,89 @@
+import java.security.MessageDigest
+import java.util.jar.JarFile
+
+import groovy.json.JsonSlurper
+import groovy.xml.XmlSlurper
+
+// A clean, version-specific handoff. Do not copy the entire repository or the build directory.
+tasks.register('stageFishPublication', Sync) {
+	group = 'publishing'
+	description = 'Verify and stage only the Fish Loom implementation and its Gradle plugin marker.'
+	dependsOn 'publishAllPublicationsToTestRepository'
+
+	def release = project.version.toString()
+	def upstream = project.fabricLoomVersion
+	def repository = layout.buildDirectory.dir('test-maven').get().asFile
+	def base = "org/moddedmite/fish-loom/$release/fish-loom-$release"
+	def marker = "fish-loom/fish-loom.gradle.plugin/$release/fish-loom.gradle.plugin-${release}.pom"
+	def files = [
+		marker,
+		"${base}.pom",
+		"${base}.module",
+		"${base}.jar",
+		"${base}-sources.jar"
+	]*.toString()
+	inputs.property('fabricLoomVersion', upstream)
+	from(repository) { include files }
+	def staged = layout.buildDirectory.dir('fish-publication').get().asFile
+	into staged
+
+	doFirst {
+		files.each { path ->
+			if (!new File(repository, path).isFile()) {
+				throw new GradleException("Missing Fish Loom publication file $path")
+			}
+		}
+
+		def xml = new XmlSlurper()
+		def coordinates = { node -> [node.groupId.text(), node.artifactId.text(), node.version.text()] }
+		def expected = ['org.moddedmite', 'fish-loom', release]
+		def plugin = xml.parse(new File(repository, marker))
+		assert coordinates(plugin) == ['fish-loom', 'fish-loom.gradle.plugin', release]
+		assert plugin.packaging.text() == 'pom'
+		assert plugin.dependencies.dependency.collect(coordinates) == [expected]
+
+		def pom = xml.parse(new File(repository, "${base}.pom"))
+		assert coordinates(pom) == expected
+		def module = new JsonSlurper().parse(new File(repository, "${base}.module"))
+		assert [module.component.group, module.component.module, module.component.version] == expected
+		def runtime = module.variants.find { it.name == 'runtimeElements' }
+		assert runtime.dependencies
+		module.variants.each { variant ->
+			variant.files.each { entry ->
+				def path = "org/moddedmite/fish-loom/$release/$entry.name".toString()
+				assert path in files && entry.url == entry.name
+				def file = new File(repository, path)
+				assert entry.size == file.length()
+				assert entry.sha256 == HexFormat.of().formatHex(MessageDigest.getInstance('SHA-256').digest(file.bytes))
+			}
+		}
+		assert runtime.dependencies.every { it.group != 'org.moddedmite' && it.module != 'fabric-loom' }
+		assert runtime.dependencies.collect { [it.group, it.module, it.version.requires] }.sort() == pom.dependencies.dependency.collect(coordinates).sort()
+
+		['.jar', '-sources.jar'].each { suffix ->
+			new JarFile(new File(repository, base + suffix)).withCloseable { jar ->
+				assert jar.getEntry('META-INF/LICENSE')
+				def ext = suffix == '.jar' ? 'class' : 'java'
+				assert jar.getEntry("org/moddedmite/loom/FishLoomGradlePlugin.$ext")
+				assert jar.getEntry("org/moddedmite/patcher/MitePatcher.$ext")
+				if (ext == 'class') {
+					assert jar.manifest.mainAttributes.getValue('Implementation-Version') == release
+					assert jar.manifest.mainAttributes.getValue('Specification-Version') == upstream
+					assert jar.getEntry('META-INF/gradle-plugins/fish-loom.properties')
+				}
+				jar.entries().each { entry ->
+					if (entry.name ==~ /.*\.(jar|zip|tiny)/ || entry.name.startsWith('net/minecraft/')) {
+						throw new GradleException("Unexpected game or nested archive entry ${entry.name}")
+					}
+				}
+			}
+		}
+	}
+	doLast {
+		def lines = files.sort().collect { path ->
+			def hash = MessageDigest.getInstance('SHA-256').digest(new File(staged, path).bytes)
+			HexFormat.of().formatHex(hash) + '  ' + path
+		}
+		new File(staged, 'SHA256SUMS').setText(lines.join('\n') + '\n', 'UTF-8')
+	}
+}

@@ -31,11 +31,22 @@ import java.util.stream.Collectors;
 /** Immutable schema 1 descriptor from the resolved FishLoader JAR. */
 public record FishLoaderRuntime(int schemaVersion, String loaderVersion, int javaVersion, Game game,
 		Mappings mappings, String accessWidener, MainClass mainClass, List<String> libraries,
-		List<String> bundledLibraries, List<String> legacyLibraries, Lwjgl3 lwjgl3) {
+		List<String> bundledLibraries, List<String> legacyLibraries, Lwjgl3 lwjgl3,
+		Capabilities capabilities, Graphics graphics, Mixin mixin) {
 	public FishLoaderRuntime {
 		libraries = List.copyOf(libraries);
 		bundledLibraries = List.copyOf(bundledLibraries);
 		legacyLibraries = List.copyOf(legacyLibraries);
+	}
+
+	/** Optional additions to schema 1. Older descriptors have no capability declarations. */
+	public record Capabilities(boolean namedDevelopment, boolean intermediaryAccessWidener, boolean headlessServer) {
+	}
+
+	public record Graphics(String backend, String windowSystem) {
+	}
+
+	public record Mixin(String group, String version) {
 	}
 
 	public record Game(String version, String minecraft, int release) {

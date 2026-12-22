@@ -2,33 +2,9 @@ plugins {
 	id 'fish-loom'
 }
 
-repositories {
-	exclusiveContent {
-		forRepository {
-			maven {
-				url = uri('mappings')
-			}
-		}
-		filter {
-			includeModule 'org.moddedmite', 'intermediary'
-			includeModule 'org.moddedmite', 'yarn'
-		}
-	}
-	if (!providers.gradleProperty('original').isPresent()) {
-		exclusiveContent {
-			forRepository {
-				maven {
-					url = uri(providers.gradleProperty('loaderRepo').get())
-				}
-			}
-			filter { includeModule 'org.moddedmite', 'FishLoader' }
-		}
-	}
-}
-
 dependencies {
 	minecraft 'org.moddedmite:minecraft:MITE-196'
-	fishLoader 'org.moddedmite:FishLoader:4.0.0'
+	fishLoader "org.moddedmite:FishLoader:${providers.gradleProperty('original').isPresent() ? '4.0.0' : '4.0.1'}"
 	mappings 'org.moddedmite:yarn:MITE-196+build.1:v2'
 	if (providers.gradleProperty('localBridge').isPresent()) {
 		fishLwjgl3Compatibility files(providers.gradleProperty('localBridge').get())

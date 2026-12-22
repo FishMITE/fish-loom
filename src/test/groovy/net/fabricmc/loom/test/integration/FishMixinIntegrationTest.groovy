@@ -38,7 +38,10 @@ class FishMixinIntegrationTest extends FishFeatureSpec {
 		args << [
 			["namedProbe"],
 			["productionProbe"],
-			["productionProbe", "-Pmodern"],
+			[
+				"productionProbe",
+				"-PlegacyHeader"
+			],
 			[
 				"productionProbe",
 				"-Poriginal"

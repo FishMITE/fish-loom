@@ -24,11 +24,7 @@ plugins {
 dependencies {
     minecraft 'org.moddedmite:minecraft:MITE-196'
     mappings 'org.moddedmite:yarn:MITE-196+build.1:v2'
-    fishLoader 'org.moddedmite:FishLoader:4.0.0'
-}
-
-fishLoom {
-    useLegacyLibraries = false
+    fishLoader 'org.moddedmite:FishLoader:4.0.1'
 }
 ```
 
@@ -37,24 +33,119 @@ to the consuming project's `settings.gradle`. The `fishLoom.gameVersion` and
 `fishLoom.loaderVersion` providers read the declared versions without resolving
 the game or loader.
 
+### Dependency repositories
+
+Fish Loom registers the ModdedMITE public repository for FishLoader and both
+mapping layers. It obtains the installer ZIP from ModdedMITE releases and
+LWJGL 3 from Maven Central. A standard mod build only needs the three
+dependencies above. Declare a fixed FishLoader version without a classifier.
+The client automatically requests the same version's `:lwjgl3` artifact.
+
+Until the toolchain is published, prepare the [local repositories](#mapping-and-runtime-integration-tests)
+and set these properties in the mod's `gradle.properties`.
+
+```properties
+fishLoaderRepo=../FishModLoader/build/test-maven
+fishMappingsRepo=../mite-mappings/build/test-maven
+```
+
+Each property accepts a directory relative to the consuming project, an
+absolute path, a file URI or an HTTPS Maven URL. Use `-P` for a one-off override.
+`fishLoaderRepo` supplies the main and client JARs together. `fishMappingsRepo`
+supplies both intermediary and Yarn. The optional `fishInstallerRepo` selects
+a Maven repository containing the installer ZIP. Overrides are exclusive to
+their modules, so missing artifacts fail the build. Remove a property to use
+the default source again. Plugin resolution in `settings.gradle` is separate.
+
+These properties apply to project repositories. Builds that manage repositories
+centrally through the Loom settings plugin must configure the corresponding
+repositories in settings, as shown below.
+
+### Test the published plugin locally
+
+Fish Loom uses its own Maven version (`org.moddedmite:fish-loom:1.0.0`).
+The plugin marker is `fish-loom:fish-loom.gradle.plugin:1.0.0`. The upstream
+Fabric Loom version stays separate so that the static Mixin compatibility
+check still accepts mods built with the previous `1.20.local` fork.
+
+Run `./gradlew stageFishPublication` in this checkout with JDK 25. The task
+publishes to `build/test-maven/`, validates the POMs, Gradle module metadata
+and JARs, then writes the five files and `SHA256SUMS` to `build/fish-publication/`.
+No game files or sibling projects are needed for staging. The patcher is
+embedded. Only the Fish plugin marker is published. Pushes run checks, and
+manually dispatched CI runs also save the staged files as a workflow artifact.
+Pushes and branch builds never publish to the remote Maven repository.
+
+To consume the staged plugin, replace the composite build in `settings.gradle`
+with the following configuration. Keep the local Loader and mappings
+repositories in the consuming project's build until those releases are available.
+
+```groovy
+pluginManagement {
+    repositories {
+        maven { url = uri('../fish-loom/build/fish-publication') }
+        maven { url = 'https://maven.fabricmc.net/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    plugins { id 'fish-loom' version '1.0.0' }
+}
+```
+
+Run `./gradlew verifyFishPublication` with the same Loader and mappings inputs
+as the runtime tests. A separate Gradle project resolves the staged marker
+without a composite build or TestKit plugin injection. It assembles MITE-196,
+compiles a Yarn consumer, probes both classpaths, remaps the mod and repeats
+the build offline.
+
+### Publish the MITE-196 toolchain
+
+Run the [Fish Loom release workflow](.github/workflows/release.yml) on a
+branch to build, test and rehearse a local deployment. Remote publication is
+available only on a manually selected tag matching `v` plus the Fish Loom
+version in `gradle.properties`. The tag must point to a commit merged into
+`dev/1.20`. Configure the GitHub environment `maven-release` with
+`MAVEN_USERNAME` and `MAVEN_PASSWORD`. Use an approval rule for deployments
+and disable release overwrites on the repository server.
+
+| Order | Repository | Tag | Verification |
+| --- | --- | --- | --- |
+| 1 | [mite-mappings](https://github.com/FishMITE/mite-mappings) | `MITE-196+build.1` | Intermediary and Yarn v2 POMs and JARs |
+| 2 | [FishLoader](https://github.com/FishMITE/FishLoader) | `v4.0.1` | Main and LWJGL 3 JARs, both sources and POM |
+| 3 | Fish Loom | `v1.0.0` | Implementation, sources, POM, Gradle metadata and plugin marker |
+| 4 | [fish-example-mod](https://github.com/FishMITE/fish-example-mod) | Main branch | Build with public Maven defaults, then verify a clean offline rebuild |
+
+Use the manual workflow in each of the first three repositories. Wait for the
+first two publications to appear through `maven-public` before running the
+Fish Loom tag workflow. Its Gradle TestKit consumer builds against these
+releases and the locally deployed plugin. Only the candidate from that run
+is eligible for publication. The deployment job checks the tag and manifest,
+publishes the implementation, reads back all four files, then publishes and
+checks the marker POM. A retry skips identical modules and may finish a
+missing marker after a complete implementation. Conflicting or partial
+modules and orphan markers stop publication.
+
+To rehearse locally with Python 3 and Maven 3.9, use the same directory for
+all three file repositories. From this checkout, after staging each project,
+run the following commands with JDK 25.
+
+```sh
+repo="$PWD/build/rehearsal"
+(cd ../mite-mappings && python3 -B .github/scripts/publish.py MITE-196+build.1 --local-repository "$repo")
+(cd ../FishModLoader && python3 -B .github/scripts/publish.py 4.0.1 --local-repository "$repo")
+./gradlew stageFishPublication
+python3 -B .github/scripts/test_publication.py 1.0.0
+python3 -B .github/scripts/publish.py 1.0.0 --local-repository "$repo"
+./gradlew verifyFishPublication -PfishPluginRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo"
+(cd ../fish-example-mod && ./gradlew build verifyExampleRuntime -PfishLoomRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo")
+```
+
 ### MITE mappings
 
 Declare a single Tiny v2 Yarn dependency for the selected game. For `MITE-196`,
 Fish Loom resolves `org.moddedmite:intermediary:MITE-196:v2` automatically.
-Yarn build numbers can change independently. Until the mappings are published
-remotely, prepare the local repository below and add it to the consuming project.
-
-```groovy
-repositories {
-    exclusiveContent {
-        forRepository { maven { url = uri('../mite-mappings/build/test-maven') } }
-        filter {
-            includeModule 'org.moddedmite', 'intermediary'
-            includeModule 'org.moddedmite', 'yarn'
-        }
-    }
-}
-```
+Yarn build numbers can change independently. Fish Loom checks the declared
+versions and resolves both v2 artifacts before downloading or assembling the game.
 
 Loom merges `official → intermediary` with `intermediary → named`. Fish Loom
 checks the game version, namespaces, class correspondence and shared member
@@ -84,19 +175,6 @@ dependency alongside `fishLoader`.
 ```groovy
 dependencies {
     fishLwjgl3Compatibility files('../FishModLoader/build/libs/FishLoader-4.0.0-lwjgl3.jar')
-}
-```
-
-For a local publication containing both artifacts, give that repository
-exclusive access to the loader coordinate so it takes precedence over the
-original release. No file override is needed in this case.
-
-```groovy
-repositories {
-    exclusiveContent {
-        forRepository { maven { url = uri('../FishModLoader/build/test-maven') } }
-        filter { includeModule 'org.moddedmite', 'FishLoader' }
-    }
 }
 ```
 
@@ -133,7 +211,9 @@ The static helper `ModResourcePack.containsModResource(Identifier)` maps back
 to `ModResourcePack.contains(ResourceLocation)` in production. This keeps it
 distinct from the instance method Yarn calls `contains`.
 
-Use the updated local loader for the named launch protocol. The original
+FishLoader 4.0.1 advertises named launch support in its runtime descriptor.
+Fish Loom uses that declaration for launch configuration and records the
+loader and embedded Mixin versions in the Mod manifest. The original
 4.0.0 release supports the API remapping tests but lacks this protocol.
 The lightweight remapping probes run Knot without starting a world. Separate
 opt-in launch tests run the actual client and server.
@@ -158,10 +238,12 @@ rules to the development game, and includes only transitive rules from
 compile/runtime dependencies. Run `validateAccessWidener` to check members.
 `remapJar` also validates the declared file.
 
-The published 4.0.0 loader expects the legacy `named` header on MCP rules.
-Fish Loom writes this by default for Fish and FML descriptors. With the
-updated loader, set `fishLoom.legacyAccessWidenerHeader = false` for the
-standard `intermediary` header. Both production formats contain MCP names.
+Fish Loom reads `capabilities.intermediaryAccessWidener` from the loader.
+FishLoader 4.0.1 selects the standard `intermediary` header automatically.
+The original 4.0.0 release and older descriptors default to the legacy
+`named` header. Both production formats contain MCP names. To build a Mod
+for an older loader, set `fishLoom.legacyAccessWidenerHeader = true` and
+check that the Mod only uses APIs provided by that loader.
 
 New Mods use static Mixin remapping. No annotation processor or refmap is
 required. When importing a legacy Fish dependency, Loom inlines declared
@@ -182,7 +264,7 @@ development dependencies to prevent duplicate loading.
 
 Fish Loom uses the versions in the loader descriptor and disables transitive
 dependencies for each entry. The shared runtime includes the 12 base libraries
-of FishLoader 4.0.0. Set `fishLoom.useLegacyLibraries = true` to add the six
+of FishLoader 4.0.1. Set `fishLoom.useLegacyLibraries = true` to add the six
 optional compatibility libraries. Libraries bundled in the loader stay out of
 the external dependency list.
 
@@ -300,7 +382,7 @@ to check plugin registration, input validation and game setup without a game dow
 
 Run the Fish integration tasks explicitly with JDK 25.
 The regular `test` task skips these suites. With sibling checkouts, prepare a
-local FishLoader 4.0.0 publication including the `lwjgl3` classifier and publish
+local FishLoader 4.0.1 publication including the `lwjgl3` classifier and publish
 the two Tiny v2 mapping JARs to the local test repository.
 
 ```sh

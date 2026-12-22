@@ -28,7 +28,14 @@ jobs:
           distribution: 'temurin'
       - uses: actions/checkout@v7.0.1
       - uses: gradle/actions/wrapper-validation@v6.4.1
-      - run: ./gradlew build check -x test --stacktrace --warning-mode fail
+      - run: ./gradlew build stageFishPublication -x test --stacktrace --warning-mode fail
+      - name: Save the verified Fish Loom publication for manual inspection
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: fish-loom-maven
+          path: build/fish-publication/
+          if-no-files-found: error
       - uses: FabricMCBot/publish-checkstyle-report@v3.0.0
         if: failure()
         with:

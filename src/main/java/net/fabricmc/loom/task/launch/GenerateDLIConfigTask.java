@@ -53,6 +53,7 @@ import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 import org.moddedmite.loom.FishLoomGradlePlugin;
+import org.moddedmite.loom.api.FishLoomExtension;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.LoomGradlePlugin;
@@ -127,13 +128,24 @@ public abstract class GenerateDLIConfigTask extends AbstractLoomTask {
 	@PathSensitive(PathSensitivity.NONE)
 	protected abstract RegularFileProperty getFishLoader();
 
+	@Input
+	@Optional
+	protected abstract Property<Boolean> getFishNamedDevelopment();
+
 	public GenerateDLIConfigTask() {
 		if (getProject().getPlugins().hasPlugin(FishLoomGradlePlugin.class)) {
 			var projectDirectory = getProject().getLayout().getProjectDirectory();
 			getLegacyAssets().set(getProject().getProviders().gradleProperty("legacyAssetsDir")
 					.map(path -> projectDirectory.dir(path).getAsFile().getAbsolutePath()));
 			getFishGame().set(getExtension().getMinecraftJars(MappingsNamespace.NAMED).getSingleFile().getAbsolutePath());
-			getFishLoader().fileValue(getProject().getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile());
+			var runtime = getProject().getExtensions().getByType(FishLoomExtension.class).getRuntime().get();
+
+			if (runtime.capabilities() == null) {
+				// Pre-release 4.0.0 builds have no capability declaration.
+				getFishLoader().fileValue(getProject().getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile());
+			} else {
+				getFishNamedDevelopment().set(runtime.capabilities().namedDevelopment());
+			}
 		}
 
 		getVersionInfoJson().set(LoomGradlePlugin.GSON.toJson(getExtension().getMinecraftProvider().getVersionInfo()));
@@ -175,10 +187,16 @@ public abstract class GenerateDLIConfigTask extends AbstractLoomTask {
 				.property("fabric.defaultMixinRemapType", getDefaultMixinRemapType().get());
 
 		if (getFishGame().isPresent()) {
-			try (var jar = new JarFile(getFishLoader().getAsFile().get())) {
-				if (jar.getEntry("net/xiaoyu233/fml/mapping/RuntimeNamespace.class") == null) {
-					throw new GradleException("Fish Loom named launch requires an updated FishLoader with RuntimeNamespace support. Use the local FishLoader publication.");
+			boolean supportsNamed = getFishNamedDevelopment().getOrElse(false);
+
+			if (getFishLoader().isPresent()) {
+				try (var jar = new JarFile(getFishLoader().getAsFile().get())) {
+					supportsNamed = jar.getEntry("net/xiaoyu233/fml/mapping/RuntimeNamespace.class") != null;
 				}
+			}
+
+			if (!supportsNamed) {
+				throw new GradleException("Fish Loom named launch requires RuntimeNamespace support. Use FishLoader 4.0.1 or newer.");
 			}
 
 			launchConfig.property("minecraft.path", getFishGame().get());

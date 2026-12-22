@@ -160,6 +160,7 @@ class ArtifactMetadataTest extends Specification {
 		metadata != null
 		where:
 		loomVersion | modLoomVersion
+		"1.20" | "1.20.local"
 		"1.4" | "1.0.1"
 		"1.4" | "1.0.99"
 		"1.4" | "1.4"

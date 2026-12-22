@@ -54,7 +54,8 @@ import net.fabricmc.loom.util.OneDrive;
 public class LoomGradlePlugin implements Plugin<PluginAware> {
 	public static final String NAME = "fabric-loom";
 	public static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	public static final String LOOM_VERSION = Objects.requireNonNullElse(LoomGradlePlugin.class.getPackage().getImplementationVersion(), "0.0.0+unknown");
+	// Static Mixin compatibility compares Fabric Loom major/minor independently of the Fish Loom release.
+	public static final String LOOM_VERSION = Objects.requireNonNullElse(LoomGradlePlugin.class.getPackage().getSpecificationVersion(), "0.0.0+unknown");
 
 	/**
 	 * An ordered list of setup job classes.

@@ -41,7 +41,7 @@ abstract class FishIntegrationSpec extends Specification {
 	@Shared
 	File loaderRepo = new File(System.getProperty("fish.test.loaderRepo"))
 	@Shared
-	File bridge = new File(loaderRepo, "org/moddedmite/FishLoader/4.0.0/FishLoader-4.0.0-lwjgl3.jar")
+	File bridge = new File(loaderRepo, "org/moddedmite/FishLoader/4.0.1/FishLoader-4.0.1-lwjgl3.jar")
 	@Shared
 	File cache = new File(home, "caches/fabric-loom")
 	@Shared
@@ -52,7 +52,7 @@ abstract class FishIntegrationSpec extends Specification {
 	File saved = new File(home, "client-backup.jar")
 
 	def setupSpec() {
-		assert bridge.isFile(): "Publish FishLoader 4.0.0 with the lwjgl3 classifier to the test repository: $loaderRepo"
+		assert bridge.isFile(): "Publish FishLoader 4.0.1 with the lwjgl3 classifier to the test repository: $loaderRepo"
 		FileUtils.copyDirectory(new File("src/test/resources/projects/fishRuntime"), projectDir)
 		new File(projectDir, "settings.gradle").text = "rootProject.name = 'fish-runtime-test'"
 		def repo = new File(System.getProperty("fish.test.mappings"))
@@ -87,18 +87,28 @@ abstract class FishIntegrationSpec extends Specification {
 	}
 
 	protected GradleRunner runner(String... args) {
+		return consumerRunner(*args).withPluginClasspath()
+	}
+
+	protected GradleRunner consumerRunner(String... args) {
 		def options = [
 			"--gradle-user-home",
 			home.absolutePath,
-			"-PloaderRepo=" + loaderRepo.absolutePath,
+			"-PfishMappingsRepo=mappings",
 			"--stacktrace"
 		] + args.toList()
+
+		def customLoader = options.any { it.startsWith("-PfishLoaderRepo=") }
+
+		if (!options.contains("-Poriginal") && !customLoader) {
+			options.add("-PfishLoaderRepo=" + loaderRepo.absolutePath)
+		}
 
 		if (Boolean.getBoolean("fish.test.offline") && !options.contains("--offline")) {
 			options.add("--offline")
 		}
 
-		return GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(options)
+		return GradleRunner.create().withProjectDir(projectDir).withArguments(options)
 	}
 
 	protected BuildResult runBuild(String... args) {

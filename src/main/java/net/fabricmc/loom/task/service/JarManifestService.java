@@ -37,6 +37,7 @@ import org.gradle.api.provider.Provider;
 import org.gradle.api.services.BuildService;
 import org.gradle.api.services.BuildServiceParameters;
 import org.gradle.util.GradleVersion;
+import org.moddedmite.loom.api.FishLoomExtension;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.LoomGradlePlugin;
@@ -53,6 +54,7 @@ public abstract class JarManifestService implements BuildService<JarManifestServ
 		Property<String> getMinecraftVersion();
 		Property<String> getTinyRemapperVersion();
 		Property<String> getFabricLoaderVersion();
+		Property<String> getFishLoaderVersion();
 		Property<MixinVersion> getMixinVersion();
 	}
 
@@ -68,7 +70,13 @@ public abstract class JarManifestService implements BuildService<JarManifestServ
 				params.getMinecraftVersion().set(project.provider(() -> extension.getMinecraftProvider().minecraftVersion()));
 				params.getTinyRemapperVersion().set(tinyRemapperVersion.orElse("unknown"));
 				params.getFabricLoaderVersion().set(project.provider(() -> Optional.ofNullable(extension.getInstallerData()).map(InstallerData::version).orElse("unknown")));
-				params.getMixinVersion().set(getMixinVersion(project));
+				// The remapping plugin registers this service before Fish Loom installs its extension.
+				var fish = project.provider(() -> project.getExtensions().findByType(FishLoomExtension.class));
+				params.getFishLoaderVersion().set(fish.flatMap(FishLoomExtension::getLoaderVersion));
+				params.getMixinVersion().set(fish.flatMap(FishLoomExtension::getRuntime)
+						.map(runtime -> runtime.mixin() == null ? new MixinVersion("unknown", "unknown")
+								: new MixinVersion(runtime.mixin().group(), runtime.mixin().version()))
+						.orElse(getMixinVersion(project)));
 			});
 		});
 	}
@@ -94,7 +102,12 @@ public abstract class JarManifestService implements BuildService<JarManifestServ
 		attributes.putValue(Constants.Manifest.MIXIN_COMPILE_EXTENSIONS_VERSION, p.getMCEVersion().get());
 		attributes.putValue(Constants.Manifest.MINECRAFT_VERSION, p.getMinecraftVersion().get());
 		attributes.putValue(Constants.Manifest.TINY_REMAPPER_VERSION, p.getTinyRemapperVersion().get());
-		attributes.putValue(Constants.Manifest.FABRIC_LOADER_VERSION, p.getFabricLoaderVersion().get());
+
+		if (p.getFishLoaderVersion().isPresent()) {
+			attributes.putValue("Fish-Loader-Version", p.getFishLoaderVersion().get());
+		} else {
+			attributes.putValue(Constants.Manifest.FABRIC_LOADER_VERSION, p.getFabricLoaderVersion().get());
+		}
 
 		// This can be overridden by mods if required
 		if (!attributes.containsKey(Constants.Manifest.MIXIN_VERSION)) {

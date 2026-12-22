@@ -43,6 +43,58 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 	private static final String SERVER = "prepareFishServerRuntime"
 	private static final String CLIENT = "prepareFishClientRuntime"
 
+	def "an explicit loader repository cannot silently fall back to a second repository"() {
+		given:
+		def script = new File(projectDir, "build.gradle")
+		def original = script.text
+		script << "\nrepositories { maven { url = uri('${loaderRepo.toURI().toASCIIString()}') } }\n"
+
+		when:
+		def result = runner(SERVER, "-PfishLoaderRepo=empty", "--offline").buildAndFail()
+
+		then:
+		result.output.contains("Cannot resolve org.moddedmite:FishLoader:4.0.1")
+		result.output.contains("fishLoaderRepo")
+		!game.exists()
+
+		cleanup:
+		script.text = original
+	}
+
+	def "report missing #module v2 before game assembly"() {
+		given:
+		def root = new File(projectDir, "mappings/org/moddedmite")
+		def source = new File(root, module)
+		def hidden = new File(root, module + "-backup")
+		Files.move(source.toPath(), hidden.toPath())
+
+		when:
+		def result = runner(SERVER, "--offline").buildAndFail()
+
+		then:
+		result.output.contains("Cannot resolve org.moddedmite:${module}:${version}:v2")
+		result.output.contains("fishMappingsRepo")
+		!game.exists()
+
+		cleanup:
+		Files.move(hidden.toPath(), source.toPath())
+
+		where:
+		module         | version
+		"intermediary" | "MITE-196"
+		"yarn"         | "MITE-196+build.1"
+	}
+
+	def "an empty installer override identifies the exact R196 ZIP"() {
+		when:
+		def result = runner(SERVER, "-PfishInstallerRepo=empty").buildAndFail()
+
+		then:
+		result.output.contains("Cannot resolve org.moddedmite:mite-installer:1.6.4-R196@zip")
+		result.output.contains("fishInstallerRepo")
+		!game.exists()
+	}
+
 	def "assemble R196 and compile a Yarn consumer with no client configuration resolved on the server"() {
 		when:
 		def result = runBuild(SERVER, "probeServer", "-PserverOnly")
@@ -72,6 +124,27 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 		report(CLIENT).containsAll(report(SERVER))
 		(report(CLIENT) - report(SERVER)).count { it.contains("-natives-") } == 4
 		report(CLIENT).contains(bridge.name)
+	}
+
+	def "a missing 4.0.1 client classifier leaves server setup usable and identifies the exact missing publication"() {
+		given:
+		def repo = new File(projectDir, "server only")
+		def path = "org/moddedmite/FishLoader/4.0.1"
+		def input = new File(loaderRepo, path)
+		def output = new File(repo, path)
+		for (String extension : ["pom", "jar"]) {
+			FileUtils.copyFileToDirectory(new File(input, "FishLoader-4.0.1." + extension), output)
+		}
+		def property = "-PfishLoaderRepo=" + repo.toURI().toASCIIString()
+
+		when:
+		runBuild(SERVER, property, "-PserverOnly", "--offline")
+		def result = runner(CLIENT, property, "--offline").buildAndFail()
+
+		then:
+		result.output.contains("Fish Loom clients require org.moddedmite:FishLoader:4.0.1:lwjgl3")
+		result.output.contains("fishLoaderRepo")
+		!result.output.contains("FishLoader-4.0.0-lwjgl3.jar")
 	}
 
 	def "original Maven release supports server setup and requires a separate client bridge"() {

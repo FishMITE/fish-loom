@@ -53,7 +53,8 @@ public abstract class FishLoomExtension {
 				project.getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER), loaderVersion.get(), gameVersion.get(),
 				project.getExtensions().getByType(JavaPluginExtension.class).getToolchain().getLanguageVersion().get().asInt())));
 		runtime.finalizeValueOnRead();
-		getLegacyAccessWidenerHeader().convention(true);
+		getLegacyAccessWidenerHeader().convention(runtime.map(loader ->
+				loader.capabilities() == null || !loader.capabilities().intermediaryAccessWidener()));
 		getUseLegacyLibraries().convention(false).finalizeValueOnRead();
 	}
 
@@ -87,7 +88,17 @@ public abstract class FishLoomExtension {
 				throw new InvalidUserDataException("Declare exactly one " + configuration + " dependency on org.moddedmite:" + module + ":<version>");
 			}
 
-			return dependency.getVersion();
+			if (!dependency.getArtifacts().isEmpty()) {
+				throw new InvalidUserDataException("Declare " + configuration + " without a classifier or extension. Fish Loom selects the artifacts automatically.");
+			}
+
+			String version = dependency.getVersion();
+
+			if (version.startsWith("latest.") || !version.matches("[a-zA-Z0-9_.-]+")) {
+				throw new InvalidUserDataException("Use a fixed " + module + " version instead of " + version);
+			}
+
+			return version;
 		});
 	}
 }

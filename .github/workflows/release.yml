@@ -1,0 +1,105 @@
+name: Verify and publish Fish Loom
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      sums: ${{ steps.stage.outputs.sums }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Match release tags to the Fish Loom version on dev/1.20
+        id: version
+        run: |
+          version=$(awk -F ' *= *' '$1 == "version" { print $2 }' gradle.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+            git merge-base --is-ancestor HEAD origin/dev/1.20
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Build and rehearse the exact Maven publication
+        id: stage
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          ./gradlew build -x test stageFishPublication --warning-mode fail
+          ./gradlew :test --tests '*Fish*Test' --tests '*Mite*Test' --tests '*ArtifactMetadataTest' --warning-mode fail
+          (cd build/fish-publication && sha256sum --check SHA256SUMS)
+          python3 -B .github/scripts/test_publication.py "$VERSION"
+          python3 -B .github/scripts/publish.py "$VERSION" --local-repository build/rehearsal
+          echo "sums=$(sha256sum build/fish-publication/SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Test the Maven marker against released FishLoader and MITE mappings
+        if: github.ref_type == 'tag'
+        run: |
+          public=https://maven.limingzxc.top/repository/maven-public/org/moddedmite
+          for file in FishLoader/4.0.1/FishLoader-4.0.1{.pom,.jar,-lwjgl3.jar} \
+                      intermediary/MITE-196/intermediary-MITE-196{.pom,-v2.jar} \
+                      yarn/MITE-196+build.1/yarn-MITE-196+build.1{.pom,-v2.jar}; do
+            curl -fsS --retry 3 --create-dirs "$public/$file" -o "build/rehearsal/org/moddedmite/$file"
+          done
+          ./gradlew :verifyFishPublication --warning-mode fail -PfishPluginRepo=build/rehearsal \
+            -PfishLoaderRepo=build/rehearsal -PfishMappingsRepo=build/rehearsal
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: fish-loom-${{ github.sha }}
+          path: build/fish-publication/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  publish:
+    needs: verify
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: maven-release
+    concurrency: moddedmite-fish-loom-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          server-id: moddedmite
+          server-username: MAVEN_USERNAME
+          server-password: MAVEN_PASSWORD
+      - name: Verify the tag and the candidate from this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ needs.verify.outputs.sums }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "fish-loom-$GITHUB_SHA" -D build/fish-publication
+          echo "$EXPECTED  build/fish-publication/SHA256SUMS" | sha256sum --check
+      - name: Publish the implementation and then its marker
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          MAVEN_USERNAME: ${{ secrets.MAVEN_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
+        run: python3 -B .github/scripts/publish.py "$VERSION" --publish

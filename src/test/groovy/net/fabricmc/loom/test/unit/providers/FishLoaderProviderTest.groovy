@@ -76,7 +76,10 @@ class FishLoaderProviderTest extends Specification {
 			url = repo
 			metadataSources { artifact() }
 		}
-		def modules = metadata.libraries + metadata.legacyLibraries + metadata.lwjgl3.libraries + metadata.lwjgl3.natives.values().flatten()
+		def modules = metadata.libraries + metadata.legacyLibraries + metadata.lwjgl3.libraries + metadata.lwjgl3.natives.values().flatten() + [
+			"org.moddedmite:intermediary:MITE-196:v2",
+			"org.moddedmite:yarn:MITE-196+build.1:v2"
+		]
 
 		for (String coordinate : modules) {
 			def (groupId, name, version, classifier) = coordinate.tokenize(":")
@@ -122,6 +125,25 @@ class FishLoaderProviderTest extends Specification {
 
 		then:
 		project.configurations.fishLwjgl3.files.contains(local)
+	}
+
+	def "reject a Maven bridge for a different loader version even if its classes are valid"() {
+		given:
+		writeLoader()
+		def other = new File(loader.parentFile.parentFile, "4.0.1")
+		other.mkdirs()
+		writeBridge(new File(other, "FishLoader-4.0.1-lwjgl3.jar"))
+		new File(other, "FishLoader-4.0.1.pom").text = new File(loader.parentFile, "FishLoader-4.0.0.pom").text.replace("<version>4.0.0", "<version>4.0.1")
+		project.dependencies.add("fishLwjgl3Compatibility", "org.moddedmite:FishLoader:4.0.1:lwjgl3")
+		FishLoomGradlePlugin.setup(project)
+
+		when:
+		project.configurations.fishLwjgl3.resolve()
+
+		then:
+		def error = thrown(GradleException)
+		messages(error).contains("FishLoader:4.0.0:lwjgl3")
+		messages(error).contains("Resolved org.moddedmite:FishLoader:4.0.1")
 	}
 
 	def "shared runtime uses only declared nontransitive libraries with legacy=#legacy"() {
@@ -206,6 +228,15 @@ class FishLoaderProviderTest extends Specification {
 		problem | change | expected
 		"schema" | { it.schemaVersion = 2 } | "schema 1"
 		"wrong loader" | { it.loaderVersion = "4.0.1" } | "loaderVersion"
+		"wrong backend" | {
+			it.graphics = [backend: "lwjgl2", windowSystem: "sdl3"]
+		} | "LWJGL 3 with SDL3"
+		"false named claim" | {
+			it.capabilities = [namedDevelopment: true]
+		} | "RuntimeNamespace.class"
+		"missing Mixin version" | {
+			it.mixin = [group: "org.spongepowered"]
+		} | "Mixin group or version"
 		"wrong game" | { it.game.release = 197 } | "MITE-196"
 		"wrong Java" | { it.javaVersion = 26 } | "javaVersion"
 		"Yarn names" | { it.mappings.namespace = "named" } | "MCP"

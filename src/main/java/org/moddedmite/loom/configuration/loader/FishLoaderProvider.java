@@ -40,11 +40,10 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.Strictness;
 import org.gradle.api.GradleException;
 import org.gradle.api.artifacts.Configuration;
-import org.gradle.api.artifacts.ResolveException;
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier;
+import org.moddedmite.loom.FishRepositories;
 import org.moddedmite.loom.api.FishLoaderRuntime;
 import org.moddedmite.loom.configuration.minecraft.MiteGameVersion;
-import org.slf4j.LoggerFactory;
 
 import net.fabricmc.loom.util.Check;
 import net.fabricmc.loom.util.Checksum;
@@ -52,8 +51,6 @@ import net.fabricmc.loom.util.Checksum;
 /** Reads loader artifacts without loading their classes or adding MCP bytecode to the mod classpath. */
 public final class FishLoaderProvider {
 	private static final String METADATA = "META-INF/fishloader/runtime.json";
-	private static final String BRIDGE_HELP = "Fish Loom clients require the matching FishLoader :lwjgl3 JAR. For the original 4.0.0 release, "
-			+ "supply fishLwjgl3Compatibility files('path/to/FishLoader-4.0.0-lwjgl3.jar').";
 	private static final String ORIGINAL_4_0_0 = "9c18ecfc38b681c804e44f980e2a6d2ad7af2c2304c49bf9b65391c7bd7d8ddb";
 	private static final Gson GSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();
 	private static final Pattern COORDINATE = Pattern.compile("[a-zA-Z0-9_.-]+:[a-zA-Z0-9_.-]+:[a-zA-Z0-9_.-]+");
@@ -63,7 +60,8 @@ public final class FishLoaderProvider {
 	}
 
 	public static FishLoaderRuntime resolve(Configuration loader, String version, MiteGameVersion game, int javaVersion) {
-		var artifacts = loader.getIncoming().getArtifacts().getArtifacts();
+		var artifacts = FishRepositories.resolve("Cannot resolve org.moddedmite:FishLoader:" + version
+				+ ". Check fishLoaderRepo for the main JAR and POM.", () -> loader.getIncoming().getArtifacts().getArtifacts());
 		Check.require(artifacts.size() == 1, "Expected one FishLoader main JAR");
 		var artifact = artifacts.iterator().next();
 		var file = artifact.getFile();
@@ -88,6 +86,21 @@ public final class FishLoaderProvider {
 			requireEntry(jar, runtime.mainClass().client().replace('.', '/') + ".class");
 			requireEntry(jar, runtime.mainClass().server().replace('.', '/') + ".class");
 			requireEntry(jar, "net/xiaoyu233/fml/classloading/Lwjgl3Transformer.class");
+
+			if (runtime.graphics() != null) {
+				Check.require(new FishLoaderRuntime.Graphics("lwjgl3", "sdl3").equals(runtime.graphics()), "Fish Loom requires LWJGL 3 with SDL3");
+			}
+
+			if (runtime.capabilities() != null && runtime.capabilities().namedDevelopment()) {
+				requireEntry(jar, "net/xiaoyu233/fml/mapping/RuntimeNamespace.class");
+				requireEntry(jar, "net/xiaoyu233/fml/mapping/FishMappingResolver.class");
+			}
+
+			if (runtime.mixin() != null) {
+				Check.require(runtime.mixin().group() != null && !runtime.mixin().group().isBlank()
+						&& runtime.mixin().version() != null && !runtime.mixin().version().isBlank(), "Missing embedded Mixin group or version");
+			}
+
 			validateLibraries(runtime);
 			return runtime;
 		} catch (IOException | RuntimeException e) {
@@ -107,7 +120,7 @@ public final class FishLoaderProvider {
 			return FishLoaderProvider.class.getResourceAsStream("/org/moddedmite/loom/fishloader-4.0.0.json");
 		}
 
-		throw new IOException("Missing " + METADATA + ". Use a FishLoader publication with runtime metadata.");
+		throw new IOException("Missing " + METADATA + ". Use FishLoader 4.0.1 or newer with runtime metadata for named development.");
 	}
 
 	private static void validateLibraries(FishLoaderRuntime runtime) {
@@ -147,9 +160,23 @@ public final class FishLoaderProvider {
 	}
 
 	/** Invoked lazily when a client actually needs the compatibility JAR. */
-	public static File compatibilityJar(Configuration compatibility) {
+	public static File compatibilityJar(Configuration compatibility, String version) {
+		String expected = "org.moddedmite:FishLoader:" + version + ":lwjgl3";
+		String help = "Fish Loom clients require " + expected + ". Check fishLoaderRepo for FishLoader-" + version + "-lwjgl3.jar."
+				+ ("4.0.0".equals(version) ? " For the original release, supply fishLwjgl3Compatibility files('path/to/FishLoader-4.0.0-lwjgl3.jar')." : "");
+		var artifacts = FishRepositories.resolve(help, () -> compatibility.getIncoming().getArtifacts().getArtifacts());
+
 		try {
-			var file = compatibility.getSingleFile();
+			Check.require(artifacts.size() == 1, "Expected one LWJGL 3 compatibility JAR");
+			var artifact = artifacts.iterator().next();
+
+			// Local file overrides have no Maven identity. Validate their contents below.
+			if (artifact.getId().getComponentIdentifier() instanceof ModuleComponentIdentifier module) {
+				Check.require("org.moddedmite".equals(module.getGroup()) && "FishLoader".equals(module.getModule())
+						&& version.equals(module.getVersion()), "Resolved " + module);
+			}
+
+			var file = artifact.getFile();
 
 			try (var jar = new JarFile(file)) {
 				for (var type : List.of("opengl/Display", "opengl/DisplayMode", "opengl/GL11Compat", "opengl/PixelFormat",
@@ -162,12 +189,8 @@ public final class FishLoaderProvider {
 			}
 
 			return file;
-		} catch (ResolveException e) {
-			// Gradle reports the nested resolution failure without any wrapping exception.
-			LoggerFactory.getLogger(FishLoaderProvider.class).error(BRIDGE_HELP);
-			throw e;
 		} catch (IOException | RuntimeException e) {
-			throw new GradleException(BRIDGE_HELP + " " + e.getMessage(), e);
+			throw new GradleException(help + " " + e.getMessage(), e);
 		}
 	}
 

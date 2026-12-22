@@ -25,6 +25,7 @@
 package org.moddedmite.loom;
 
 import java.util.Map;
+import java.util.Objects;
 
 import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.Plugin;
@@ -43,7 +44,6 @@ import org.moddedmite.loom.task.PrepareFishRuntimeTask;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.LoomRemapGradlePlugin;
-import net.fabricmc.loom.LoomRepositoryPlugin;
 import net.fabricmc.loom.api.mappings.layered.MappingsNamespace;
 import net.fabricmc.loom.build.nesting.NestableJarGenerationTask;
 import net.fabricmc.loom.configuration.DependencyInfo;
@@ -54,6 +54,7 @@ import net.fabricmc.loom.util.Constants;
 
 /** Configures the remapping variant of Loom for FishLoader mod development. */
 public class FishLoomGradlePlugin implements Plugin<Project> {
+	public static final String VERSION = Objects.requireNonNullElse(FishLoomGradlePlugin.class.getPackage().getImplementationVersion(), "dev");
 	public static final String FISH_LOADER = "fishLoader";
 	public static final String FISH_LOADER_NAMED = "fishLoaderNamed";
 	public static final String INSTALLER = "miteInstaller";
@@ -66,6 +67,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 
 	@Override
 	public void apply(Project project) {
+		project.getLogger().lifecycle("Fish Loom: " + VERSION);
 		project.getPluginManager().apply(LoomRemapGradlePlugin.NAME);
 		var loom = LoomGradleExtension.get(project);
 
@@ -106,7 +108,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 					throw new InvalidUserDataException("Expected " + expected + ":v2");
 				}
 
-				return dependency.resolveFile().orElseThrow(() -> new InvalidUserDataException("Cannot resolve " + expected + ":v2"));
+				return MiteMappings.resolve(dependency);
 			})));
 			provider.getArchive().disallowChanges();
 		});
@@ -118,29 +120,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 			});
 		});
 
-		if (!project.getPlugins().hasPlugin(LoomRepositoryPlugin.RepositoryManagementPlugin.class)) {
-			var repositories = project.getRepositories();
-			// Mojang's mirror lacks some ARM64 native classifiers.
-			LoomRepositoryPlugin.forceLWJGLFromMavenCentral(repositories);
-			repositories.maven(repo -> {
-				repo.setName("ModdedMITEFishLoader");
-				repo.setUrl("https://maven.limingzxc.top/repository/maven-public/");
-				repo.content(content -> {
-					content.includeModule("org.moddedmite", "FishLoader");
-					content.includeModule("org.moddedmite", "intermediary");
-					content.includeModule("org.moddedmite", "yarn");
-				});
-			});
-			var installers = repositories.maven(repo -> {
-				repo.setName("ModdedMITEInstallers");
-				repo.setUrl("https://maven.limingzxc.top/repository/maven-releases/");
-				repo.metadataSources(sources -> sources.artifact());
-			});
-			repositories.exclusiveContent(content -> {
-				content.forRepositories(installers);
-				content.filter(filter -> filter.includeModule("org.moddedmite", "mite-installer"));
-			});
-		}
+		FishRepositories.configure(project);
 
 		configurations.register(RUNTIME_LIBRARIES, FishLoomGradlePlugin::configureLibrary);
 		configurations.register(LEGACY_LIBRARIES, FishLoomGradlePlugin::configureLibrary);
@@ -150,7 +130,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		});
 		configurations.register(LWJGL3, config -> {
 			configureLibrary(config);
-			var bridge = project.files(compatibility.map(FishLoaderProvider::compatibilityJar));
+			var bridge = project.files(compatibility.zip(fish.getLoaderVersion(), FishLoaderProvider::compatibilityJar));
 			config.getDependencies().add(project.getDependencies().create(bridge));
 		});
 		configurations.register(LWJGL3_NATIVES, FishLoomGradlePlugin::configureLibrary);
@@ -189,11 +169,13 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		});
 	}
 
-	/** Resolve the main loader before entering Loom's game cache lock. Client artifacts stay lazy. */
+	/** Resolve the main loader and both mapping layers before entering Loom's game cache lock. Client artifacts stay lazy. */
 	public static MiteGameVersion setup(Project project) {
 		var game = prepare(project);
 		MiteMappings.checkYarn(project.getConfigurations().getByName(Constants.Configurations.MAPPINGS), game.id());
 		var runtime = project.getExtensions().getByType(FishLoomExtension.class).getRuntime().get();
+		MiteMappings.resolve(DependencyInfo.create(project, Constants.Configurations.MAPPINGS));
+		MiteMappings.intermediaryArchive(project);
 		FishRuntimeLibraries.configure(project, runtime);
 		FishLaunchConfiguration.configure(project, runtime);
 		return game;
