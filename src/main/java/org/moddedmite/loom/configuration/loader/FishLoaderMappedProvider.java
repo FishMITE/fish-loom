@@ -56,7 +56,7 @@ public final class FishLoaderMappedProvider {
 		// The MCP archive can have different ZIP timestamps after an identical game rebuild.
 		Path official = loom.getMinecraftJars(MappingsNamespace.OFFICIAL).getSingleFile().toPath();
 		String inputs = MiteMappingFingerprint.of(project, loader, mappings.tinyMappings, official);
-		String key = Checksum.of("loader-v2:" + tools + ":" + inputs).sha256().hex(32);
+		String key = Checksum.of("loader-v3:" + tools + ":" + inputs).sha256().hex(32);
 		Path dir = loom.getMinecraftProvider().workingDir().toPath().resolve("fish-loader").resolve(version).resolve(key);
 		Path output = dir.resolve(loader.getFileName().toString().replaceFirst("[.]jar$", "-named.jar"));
 		Path marker = dir.resolve("loader.sha256");

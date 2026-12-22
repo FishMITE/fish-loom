@@ -66,8 +66,8 @@ repositories in settings, as shown below.
 
 ### Test the published plugin locally
 
-Fish Loom uses its own Maven version (`org.moddedmite:fish-loom:1.0.2`).
-The plugin marker is `fish-loom:fish-loom.gradle.plugin:1.0.2`. The upstream
+Fish Loom uses its own Maven version (`org.moddedmite:fish-loom:1.0.3`).
+The plugin marker is `fish-loom:fish-loom.gradle.plugin:1.0.3`. The upstream
 Fabric Loom version stays separate so that the static Mixin compatibility
 check still accepts mods built with the previous `1.20.local` fork.
 
@@ -91,7 +91,7 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
-    plugins { id 'fish-loom' version '1.0.2' }
+    plugins { id 'fish-loom' version '1.0.3' }
 }
 ```
 
@@ -115,7 +115,7 @@ and disable release overwrites on the repository server.
 | --- | --- | --- | --- |
 | 1 | [mite-mappings](https://github.com/FishMITE/mite-mappings) | `196+build.1` | Intermediary and MCP for 195 and 196, plus Yarn for 196 |
 | 2 | [FishLoader](https://github.com/FishMITE/FishLoader) | `v4.0.1` | Main and LWJGL 3 JARs, both sources and POM |
-| 3 | Fish Loom | `v1.0.2` | Implementation, sources, POM, Gradle metadata and plugin marker |
+| 3 | Fish Loom | `v1.0.3` | Implementation, sources, POM, Gradle metadata and plugin marker |
 | 4 | [fish-example-mod](https://github.com/FishMITE/fish-example-mod) | Main branch | Build with public Maven defaults, then verify a clean offline rebuild |
 
 Use the manual workflow in each of the first three repositories. Wait for the
@@ -141,10 +141,10 @@ for file in intermediary/{195/intermediary-195,196/intermediary-196}{.pom,-v2.ja
 done
 (cd ../FishModLoader && python3 -B .github/scripts/publish.py 4.0.1 --local-repository "$repo")
 ./gradlew stageFishPublication
-python3 -B .github/scripts/test_publication.py 1.0.2
-python3 -B .github/scripts/publish.py 1.0.2 --local-repository "$repo"
+python3 -B .github/scripts/test_publication.py 1.0.3
+python3 -B .github/scripts/publish.py 1.0.3 --local-repository "$repo"
 ./gradlew verifyFishPublication -PfishPluginRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo"
-(cd ../fish-example-mod && ./gradlew build verifyExampleRuntime -Ploom_version=1.0.2 -PfishLoomRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo")
+(cd ../fish-example-mod && ./gradlew build verifyExampleRuntime -Ploom_version=1.0.3 -PfishLoomRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo")
 ```
 
 ### MITE mappings
@@ -355,7 +355,7 @@ loom {
 }
 ```
 
-In 1.0.2, run `./gradlew tasks --group fish` to list the unified tasks.
+In 1.0.3, run `./gradlew tasks --group fish` to list the unified tasks.
 Use `downloadAssets` in place of `prepareFishAssets` in existing scripts.
 
 The first client run downloads the Mojang legacy assets and installs

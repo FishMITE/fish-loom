@@ -35,6 +35,11 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import org.moddedmite.loom.configuration.accesswidener.FishAccessWidener;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 import net.fabricmc.loom.configuration.mods.AccessWidenerUtils;
 import net.fabricmc.loom.util.FileSystemUtil;
@@ -76,6 +81,38 @@ public final class FishLoaderRemapper {
 		};
 	}
 
+	// FishLoader 4.0.1 probes JAR resources before Minecraft can be loaded.
+	// These string literals are invisible to ordinary class remapping.
+	private static void mapLaunchResources(Map<String, byte[]> classes, MappingTree mappings) {
+		int from = mappings.getNamespaceId("intermediary");
+		int to = mappings.getNamespaceId("named");
+		String flat = "net/minecraft/Minecraft.class";
+		String yarn = "net/minecraft/client/MinecraftClient.class";
+		String client = mappings.mapClassName("net/minecraft/Minecraft", from, to) + ".class";
+		String server = mappings.mapClassName("net/minecraft/server/MinecraftServer", from, to) + ".class";
+		Map<String, String> paths = Map.of(yarn, client, "net/minecraft/server/MinecraftServer.class", server,
+				flat, client.equals(flat) ? yarn : flat);
+
+		for (String type : new String[]{"relaunch/Launch", "util/MITEReleaseReader", "util/MITEReleaseAccess"}) {
+			classes.computeIfPresent(ROOT + type + ".class", (key, bytes) -> {
+				var reader = new ClassReader(bytes);
+				var writer = new ClassWriter(reader, 0);
+				reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+					@Override
+					public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+						return new MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+							@Override
+							public void visitLdcInsn(Object value) {
+								super.visitLdcInsn(value instanceof String path ? paths.getOrDefault(path, path) : value);
+							}
+						};
+					}
+				}, 0);
+				return writer.toByteArray();
+			});
+		}
+	}
+
 	static void remap(Path input, Path game, MappingTree mappings, String widener, Path output) throws IOException {
 		byte[] namedWidener;
 		Map<String, byte[]> classes = new ConcurrentHashMap<>();
@@ -94,6 +131,8 @@ public final class FishLoaderRemapper {
 		} finally {
 			remapper.finish();
 		}
+
+		mapLaunchResources(classes, mappings);
 
 		try (var source = new JarFile(input.toFile()); var target = new ZipOutputStream(Files.newOutputStream(output))) {
 			var entries = source.entries();

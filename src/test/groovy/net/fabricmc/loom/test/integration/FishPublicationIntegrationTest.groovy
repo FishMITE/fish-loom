@@ -58,6 +58,22 @@ class FishPublicationIntegrationTest extends FishIntegrationSpec {
 		def resources = new File(projectDir, "src/main/resources")
 		resources.mkdirs()
 		new File(resources, "fish.mod.json").text = '{"schemaVersion":1,"id":"probe","version":"1.0.0","name":"Probe"}'
+		// Exercise the actual FishLoader 4.0.1 startup guard before opening a game window.
+		def probe = new File(projectDir, "src/main/java/probe/RuntimeProbe.java")
+		probe.text = probe.text.replace("ClassLoader loader =", """
+			System.setProperty("fabric.development", "true");
+			System.setProperty("fish.runtimeNamespace", "named");
+			System.setProperty("fish.gameRelease", args[1]);
+			var game = java.nio.file.Path.of(MinecraftClient.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+			var guard = Class.forName("net.xiaoyu233.fml.relaunch.Launch").getDeclaredMethod("remapGame", java.nio.file.Path.class);
+			guard.setAccessible(true);
+			if (!game.equals(guard.invoke(null, game))) throw new AssertionError("Unexpected development game JAR");
+			ClassLoader loader =""")
+		def build = new File(projectDir, "build.gradle")
+		build << """
+			tasks.named('probeClient') { args '196' }
+			tasks.named('probeServer') { args '196' }
+		"""
 		def args = [
 			"prepareFishServerRuntime",
 			"prepareFishClientRuntime",
@@ -101,8 +117,6 @@ class FishPublicationIntegrationTest extends FishIntegrationSpec {
 
 		when:
 		def repo = new File(System.getProperty("fish.test.mappings"))
-		def build = new File(projectDir, "build.gradle")
-		def probe = new File(projectDir, "src/main/java/probe/RuntimeProbe.java")
 		// In MCP, World reads LongHashMapEntry.key across packages. Yarn separates the boat constructor instead.
 		probe.text = probe.text.replace("MinecraftClient", "Minecraft")
 				.replace("getInstance()", "getMinecraft()")
