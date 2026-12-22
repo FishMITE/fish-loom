@@ -85,6 +85,9 @@ public interface LoomGradleExtension extends LoomGradleExtensionAPI {
 
 	MinecraftProvider getMinecraftProvider();
 
+	@Nullable
+	MinecraftProvider getMinecraftProviderOrNull();
+
 	void setMinecraftProvider(MinecraftProvider minecraftProvider);
 
 	RemapMappingConfiguration getMappingConfiguration();

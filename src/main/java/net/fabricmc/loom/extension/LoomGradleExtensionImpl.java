@@ -185,6 +185,11 @@ public abstract class LoomGradleExtensionImpl extends LoomGradleExtensionApiImpl
 	}
 
 	@Override
+	public @Nullable MinecraftProvider getMinecraftProviderOrNull() {
+		return minecraftProvider;
+	}
+
+	@Override
 	public void setMinecraftProvider(MinecraftProvider minecraftProvider) {
 		this.minecraftProvider = minecraftProvider;
 	}

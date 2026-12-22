@@ -41,7 +41,6 @@ import org.gradle.api.tasks.TaskProvider;
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.api.RunConfiguration;
 import net.fabricmc.loom.configuration.providers.minecraft.MinecraftJarConfiguration;
-import net.fabricmc.loom.configuration.providers.minecraft.MinecraftVersionMeta;
 import net.fabricmc.loom.task.launch.GenerateDLIConfigTask;
 import net.fabricmc.loom.task.launch.GenerateLog4jConfigTask;
 import net.fabricmc.loom.task.launch.GenerateRemapClasspathTask;
@@ -123,19 +122,14 @@ public abstract class LoomTasks implements Runnable {
 
 		// Must be done in afterEvaluate to allow time for the build script to configure the jar config.
 		GradleUtils.afterSuccessfulEvaluation(getProject(), () -> {
-			if (extension.getMinecraftJarConfiguration().get() == MinecraftJarConfiguration.SERVER_ONLY) {
-				// Server only, nothing more to do.
+			// Gradle can still invoke this listener when an earlier setup listener failed.
+			final var provider = extension.getMinecraftProviderOrNull();
+
+			if (provider == null || extension.getMinecraftJarConfiguration().get() == MinecraftJarConfiguration.SERVER_ONLY) {
 				return;
 			}
 
-			final MinecraftVersionMeta versionInfo = extension.getMinecraftProvider().getVersionInfo();
-
-			if (versionInfo == null) {
-				// Something has gone wrong, don't register the task.
-				return;
-			}
-
-			registerClientSetupTasks(getTasks(), versionInfo.hasNativesToExtract());
+			registerClientSetupTasks(getTasks(), provider.getVersionInfo().hasNativesToExtract());
 		});
 	}
 

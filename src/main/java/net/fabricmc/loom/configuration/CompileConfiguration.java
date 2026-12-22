@@ -46,6 +46,9 @@ import org.gradle.api.tasks.compile.JavaCompile;
 import org.gradle.api.tasks.javadoc.Javadoc;
 import org.gradle.api.tasks.testing.Test;
 import org.jspecify.annotations.Nullable;
+import org.moddedmite.loom.FishLoomGradlePlugin;
+import org.moddedmite.loom.configuration.minecraft.MiteGameVersion;
+import org.moddedmite.loom.configuration.minecraft.MiteMinecraftProvider;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.api.InterfaceInjectionExtensionAPI;
@@ -98,6 +101,9 @@ public abstract class CompileConfiguration implements Runnable {
 		});
 
 		afterEvaluationWithService((serviceFactory) -> {
+			final MiteGameVersion mite = getProject().getPlugins().hasPlugin(FishLoomGradlePlugin.class)
+					? FishLoomGradlePlugin.setup(getProject()) : null;
+
 			final ConfigContext configContext = new ConfigContextImpl(getProject(), serviceFactory, extension);
 
 			if (extension.disableObfuscation()) {
@@ -117,7 +123,9 @@ public abstract class CompileConfiguration implements Runnable {
 			}
 
 			try {
-				final MinecraftMetadataProvider metadataProvider = MinecraftMetadataProvider.create(configContext);
+				final MinecraftMetadataProvider metadataProvider = mite == null
+						? MinecraftMetadataProvider.create(configContext)
+						: MinecraftMetadataProvider.create(configContext, mite.minecraftVersion());
 				extension.setMetadataProvider(metadataProvider);
 				final MinecraftProvider minecraftProvider;
 				final MappingConfigurationSetup mappingConfigurationSetup;
@@ -125,7 +133,10 @@ public abstract class CompileConfiguration implements Runnable {
 				// Version manifests are shared across Minecraft caches.
 				synchronized (MinecraftCacheLocks.getGlobalLock()) {
 					metadataProvider.getVersionMeta();
-					minecraftProvider = createMinecraftProvider(configContext, metadataProvider);
+					minecraftProvider = mite == null
+							? extension.getMinecraftJarConfiguration().get().createMinecraftProvider(metadataProvider, configContext)
+							: new MiteMinecraftProvider(metadataProvider, configContext, mite);
+					extension.setMinecraftProvider(minecraftProvider);
 				}
 
 				final Object cacheLock = MinecraftCacheLocks.getCacheLock(minecraftProvider.workingDir().toPath());
@@ -191,13 +202,6 @@ public abstract class CompileConfiguration implements Runnable {
 			// If loom is applied after kapt, then kapt will use the AP arguments too early for loom to pass the arguments we need for mixin.
 			throw new IllegalArgumentException("fabric-loom must be applied BEFORE kapt in the plugins { } block.");
 		}
-	}
-
-	private MinecraftProvider createMinecraftProvider(ConfigContext configContext, MinecraftMetadataProvider metadataProvider) {
-		final LoomGradleExtension extension = configContext.extension();
-		final MinecraftProvider minecraftProvider = extension.getMinecraftJarConfiguration().get().createMinecraftProvider(metadataProvider, configContext);
-		extension.setMinecraftProvider(minecraftProvider);
-		return minecraftProvider;
 	}
 
 	@Nullable

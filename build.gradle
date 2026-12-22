@@ -93,7 +93,16 @@ sourceSets {
 	}
 }
 
+// Ship the offline assembler inside the plugin, with no dependency on a separate publication.
+def embeddedPatcher = configurations.create('embeddedPatcher') {
+	canBeConsumed = false
+	transitive = false
+}
+
 dependencies {
+	add('embeddedPatcher', project(':mite-patcher'))
+	compileOnly files(embeddedPatcher)
+	testRuntimeOnly files(embeddedPatcher)
 	implementation gradleApi()
 
 	// libraries
@@ -184,7 +193,15 @@ sourceSets.test {
 	runtimeClasspath = testGroovy + runtimeClasspath - bundledGroovy
 }
 
+pluginUnderTestMetadata {
+	pluginClasspath.from(embeddedPatcher)
+}
+
 jar {
+	from(zipTree(embeddedPatcher.elements.map { it.first() })) {
+		include 'org/moddedmite/patcher/**'
+	}
+
 	manifest {
 		attributes 'Implementation-Version': project.version
 	}
@@ -251,6 +268,10 @@ codenarc {
 
 gradlePlugin {
 	plugins {
+		fishLoom {
+			id = 'fish-loom'
+			implementationClass = 'org.moddedmite.loom.FishLoomGradlePlugin'
+		}
 		fabricLoom {
 			id = 'net.fabricmc.fabric-loom'
 			implementationClass = 'net.fabricmc.loom.LoomNoRemapGradlePlugin'
@@ -278,7 +299,7 @@ gradlePlugin {
 test {
 	maxHeapSize = "2560m"
 	jvmArgs "-XX:+HeapDumpOnOutOfMemoryError"
-	useJUnitPlatform()
+	useJUnitPlatform { excludeTags 'fish-runtime' }
 
 	// Forward system prop onto tests.
 	if (System.getProperty("fabric.loom.test.homeDir")) {
@@ -295,6 +316,26 @@ test {
 	testLogging {
 		// Log everything to the console
 		setEvents(TestLogEvent.values().toList())
+	}
+}
+
+// Real game files and the local FishLoader publication are only needed for this opt-in suite.
+tasks.register('verifyFishRuntime', Test) {
+	group = 'verification'
+	description = 'Test MITE-196 assembly, FishLoader 4.0.0 and offline client/server runtimes in Gradle TestKit.'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform { includeTags 'fish-runtime' }
+	include '**/FishRuntimeIntegrationTest.class'
+	outputs.upToDateWhen { false }
+	outputs.doNotCacheIf('Uses a private Gradle dependency cache') { true }
+	systemProperty 'fish.test.home', layout.buildDirectory.dir('fish-runtime-test/gradle-home').get().asFile.absolutePath
+	systemProperty 'fish.test.offline', gradle.startParameter.offline
+	systemProperty 'fish.test.mappings', file(providers.gradleProperty('fishMappingsDir').getOrElse('../mite-mappings/build/libs')).absolutePath
+	systemProperty 'fish.test.loaderRepo', file(providers.gradleProperty('fishLoaderRepo').getOrElse('../FishModLoader/build/test-maven')).absolutePath
+	testLogging {
+		events 'passed', 'failed', 'skipped'
+		exceptionFormat = 'full'
 	}
 }
 

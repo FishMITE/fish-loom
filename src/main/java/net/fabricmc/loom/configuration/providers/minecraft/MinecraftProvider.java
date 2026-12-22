@@ -159,7 +159,7 @@ public abstract class MinecraftProvider {
 
 		LOGGER.info("Verifying Minecraft jars");
 
-		MinecraftJarVerification verification = getProject().getObjects().newInstance(MinecraftJarVerification.class, minecraftVersion());
+		MinecraftJarVerification verification = getProject().getObjects().newInstance(MinecraftJarVerification.class, metadataProvider.getMinecraftVersion());
 
 		if (provideClient()) {
 			verification.verifyClientJar(minecraftClientJar.toPath());

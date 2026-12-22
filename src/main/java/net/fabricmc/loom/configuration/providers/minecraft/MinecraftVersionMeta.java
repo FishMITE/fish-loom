@@ -57,6 +57,11 @@ public record MinecraftVersionMeta(
 			Platform.OperatingSystem.LINUX, "linux"
 	);
 
+	public MinecraftVersionMeta withLibraries(List<Library> libraries) {
+		return new MinecraftVersionMeta(arguments, assetIndex, assets, complianceLevel, downloads, id, libraries, logging,
+				mainClass, minimumLauncherVersion, releaseTime, time, type, javaVersion);
+	}
+
 	public Download download(String key) {
 		return downloads().get(key);
 	}

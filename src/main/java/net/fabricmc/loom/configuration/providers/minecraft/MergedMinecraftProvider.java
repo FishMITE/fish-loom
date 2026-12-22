@@ -37,7 +37,7 @@ import org.slf4j.LoggerFactory;
 import net.fabricmc.loom.api.mappings.layered.MappingsNamespace;
 import net.fabricmc.loom.configuration.ConfigContext;
 
-public final class MergedMinecraftProvider extends MinecraftProvider {
+public class MergedMinecraftProvider extends MinecraftProvider {
 	private static final Logger LOGGER = LoggerFactory.getLogger(MergedMinecraftProvider.class);
 
 	private Path minecraftMergedJar;
@@ -58,7 +58,7 @@ public final class MergedMinecraftProvider extends MinecraftProvider {
 
 	@Override
 	public List<Path> getMinecraftJars() {
-		return List.of(minecraftMergedJar);
+		return List.of(getMergedJar());
 	}
 
 	@Override
