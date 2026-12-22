@@ -107,6 +107,33 @@ class FishLoomPluginTest extends Specification {
 		configs.fishLoaderNamed.state == Configuration.State.UNRESOLVED
 	}
 
+	def "require a single explicit mapping input"() {
+		given:
+		def project = ProjectBuilder.builder().build()
+		project.pluginManager.apply("fish-loom")
+		def config = project.configurations.mappings
+
+		when:
+		MiteMappings.checkDependency(config, "196")
+
+		then:
+		thrown(InvalidUserDataException)
+
+		when:
+		project.dependencies.add("mappings", project.files("custom.tiny"))
+		MiteMappings.checkDependency(config, "196")
+
+		then:
+		config.state == Configuration.State.UNRESOLVED
+
+		when:
+		project.dependencies.add("mappings", "org.moddedmite:mcp:196+build.1:v2")
+		MiteMappings.checkDependency(config, "196")
+
+		then:
+		thrown(InvalidUserDataException)
+	}
+
 	def "accept #notation without resolving the dependency"() {
 		given:
 		def project = ProjectBuilder.builder().build()
@@ -121,6 +148,8 @@ class FishLoomPluginTest extends Specification {
 
 		where:
 		notation << [
+			"org.moddedmite:mcp:196+build.1:v2",
+			"com.example:community:2.1",
 			"org.moddedmite:yarn:196+build.2:v2",
 			"org.moddedmite:intermediary:196:v2"
 		]
@@ -143,7 +172,7 @@ class FishLoomPluginTest extends Specification {
 		notation << [
 			"org.moddedmite:intermediary:197:v2",
 			"org.moddedmite:intermediary:196",
-			"net.fabricmc:yarn:196+build.1:v2",
+			"org.moddedmite:mcp:195+build.1:v2",
 			"org.moddedmite:yarn:197+build.1:v2",
 			"org.moddedmite:yarn:1.6.4-R196+build.1:v2",
 			"org.moddedmite:yarn:196+build.0:v2",

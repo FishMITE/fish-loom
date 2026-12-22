@@ -26,13 +26,14 @@ package net.fabricmc.loom.test.integration
 
 import java.util.jar.JarFile
 
+import org.apache.commons.io.FileUtils
 import spock.lang.Tag
 
 import static org.gradle.testkit.runner.TaskOutcome.SUCCESS
 
 @Tag("fish-runtime")
 class FishPublicationIntegrationTest extends FishIntegrationSpec {
-	def "resolve only the published plugin marker, assemble MITE and remap a Yarn consumer"() {
+	def "resolve only the published plugin marker, assemble MITE and remap Yarn and MCP consumers"() {
 		given:
 		def version = System.getProperty("fish.test.pluginVersion")
 		def upstream = System.getProperty("fish.test.fabricLoomVersion")
@@ -97,5 +98,33 @@ class FishPublicationIntegrationTest extends FishIntegrationSpec {
 		!repeat.output.contains(":assembling 196")
 		repeat.output.contains("Server classpath OK")
 		repeat.output.contains("linked with LWJGL 3.")
+
+		when:
+		def repo = new File(System.getProperty("fish.test.mappings"))
+		def build = new File(projectDir, "build.gradle")
+		def probe = new File(projectDir, "src/main/java/probe/RuntimeProbe.java")
+		// In MCP, World reads LongHashMapEntry.key across packages. Yarn separates the boat constructor instead.
+		probe.text = probe.text.replace("MinecraftClient", "Minecraft")
+				.replace("getInstance()", "getMinecraft()")
+				.replace("PlayerEntity", "EntityPlayer")
+				.replace("block.dispenser.BoatDispenserBehavior", "util.LongHashMapEntry")
+				.replace("findConstructor(behavior, MethodType.methodType(void.class))", 'findGetter(behavior, "key", long.class)')
+		def template = build.text.replace("yarn:196+build.1", "mcp:196+build.1")
+
+		then:
+		for (String gameId : ["196", "195"]) {
+			def modules = [
+				"intermediary/$gameId",
+				"mcp/${gameId}+build.1"
+			]
+			for (String module : modules) {
+				def path = "org/moddedmite/$module"
+				FileUtils.copyDirectory(new File(repo, path), new File(projectDir, "mappings/$path"))
+			}
+			build.text = template.replace("196", gameId)
+			def mcp = consumerRunner(*args).build()
+			assert mcp.output.contains("Server classpath OK")
+			assert mcp.output.contains("net.minecraft.client.Minecraft linked with LWJGL 3.")
+		}
 	}
 }

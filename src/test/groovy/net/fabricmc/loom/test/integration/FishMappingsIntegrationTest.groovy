@@ -65,6 +65,36 @@ class FishMappingsIntegrationTest extends FishIntegrationSpec {
 		compareApi(reference, mcp)
 	}
 
+	def "consume local development and merged Tiny files and reject a modified runtime name"() {
+		given:
+		def build = new File(projectDir, "build.gradle")
+		def original = build.text
+		def input = new File(projectDir, "custom.tiny")
+		def merged = mergedFiles().first().text
+		build.text = original.replace("'org.moddedmite:yarn:196+build.1:v2'", "files('custom.tiny')")
+
+		when:
+		input.bytes = ZipUtils.unpack(new File(projectDir, YARN).toPath(), TINY)
+
+		then:
+		runBuild("probeServer", "--offline", "--configuration-cache").output.contains("Server classpath OK")
+
+		when:
+		input.text = merged
+
+		then:
+		runBuild("probeServer", "--offline", "--configuration-cache").output.contains("Server classpath OK")
+
+		when:
+		input.text = merged.replace("\tgetMinecraft\tgetInstance", "\tbadName\tgetInstance")
+
+		then:
+		runner("help", "--offline", "--configuration-cache").buildAndFail().output.contains("Intermediary member mismatch")
+
+		cleanup:
+		build.text = original
+	}
+
 	def "offline reuse repairs damaged merged mappings even with configuration caching"() {
 		given:
 		def args = [

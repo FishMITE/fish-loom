@@ -33,15 +33,19 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.ExternalModuleDependency;
+import org.gradle.api.artifacts.FileCollectionDependency;
 import org.jspecify.annotations.Nullable;
 import org.moddedmite.loom.FishLoomGradlePlugin;
 import org.moddedmite.loom.FishRepositories;
@@ -71,28 +75,46 @@ public final class MiteMappings {
 	public static void checkDependency(Configuration mappings, String game) {
 		var deps = mappings.getDependencies();
 
-		if (deps.size() == 1 && deps.iterator().next() instanceof ExternalModuleDependency dep
-				&& "org.moddedmite".equals(dep.getGroup()) && dep.getArtifacts().size() == 1
-				&& "v2".equals(dep.getArtifacts().iterator().next().getClassifier())) {
-			if ("intermediary".equals(dep.getName()) && game.equals(dep.getVersion())) {
+		if (deps.size() == 1) {
+			var dependency = deps.iterator().next();
+
+			if (dependency instanceof FileCollectionDependency files && files.getFiles().getFiles().size() == 1) {
 				return;
 			}
 
-			if ("yarn".equals(dep.getName()) && dep.getVersion() != null && dep.getVersion().matches(Pattern.quote(game) + "\\+build\\.[1-9][0-9]*")) {
+			if (dependency instanceof ExternalModuleDependency dep && acceptsModule(dep, game)) {
 				return;
 			}
 		}
 
-		throw new InvalidUserDataException("Expected exactly one mappings dependency org.moddedmite:yarn:" + game
-				+ "+build.<number>:v2 or org.moddedmite:intermediary:" + game + ":v2");
+		throw new InvalidUserDataException("Expected exactly one mappings dependency, e.g. mappings 'org.moddedmite:mcp:" + game
+				+ "+build.1:v2' or mappings files('mappings/custom.tiny')");
 	}
 
-	public static boolean usesMcp(Project project) {
-		var mappings = project.getConfigurations().getByName(Constants.Configurations.MAPPINGS);
-		return "intermediary".equals(mappings.getDependencies().iterator().next().getName());
+	private static boolean acceptsModule(ExternalModuleDependency dep, String game) {
+		// Only the published MITE modules prescribe a version and classifier.
+		if (!"org.moddedmite".equals(dep.getGroup()) || !List.of("intermediary", "mcp", "yarn").contains(dep.getName())) {
+			return true;
+		}
+
+		if (dep.getArtifacts().size() != 1 || !"v2".equals(dep.getArtifacts().iterator().next().getClassifier())) {
+			return false;
+		}
+
+		if ("intermediary".equals(dep.getName())) {
+			return game.equals(dep.getVersion());
+		}
+
+		return dep.getVersion() != null && dep.getVersion().matches(Pattern.quote(game) + "\\+build\\.[1-9][0-9]*");
 	}
 
-	// Keep Loom's development namespace while exposing the exact MCP names to Mod sources.
+	public enum Layer {
+		INTERMEDIARY, DEVELOPMENT, MERGED
+	}
+
+	public record Input(Layer layer, String suffix) {
+	}
+
 	public static void writeMcpMappings(Path input, Path output) throws IOException {
 		try (var reader = Files.newBufferedReader(input);
 				var writer = new Tiny2FileWriter(Files.newBufferedWriter(output), false)) {
@@ -101,7 +123,17 @@ public final class MiteMappings {
 	}
 
 	public static File resolve(DependencyInfo dependency) {
-		String help = "Cannot resolve " + dependency.getDepString() + ":v2. Check fishMappingsRepo for the requested v2 publication.";
+		String coordinate = dependency.getDepString();
+
+		if (dependency.getDependency() instanceof ExternalModuleDependency module && module.getArtifacts().size() == 1) {
+			String classifier = module.getArtifacts().iterator().next().getClassifier();
+
+			if (classifier != null) {
+				coordinate += ":" + classifier;
+			}
+		}
+
+		String help = "Cannot resolve " + coordinate + ". Check the mapping file or repository (fishMappingsRepo for MITE modules).";
 		return FishRepositories.resolve(help, () -> dependency.resolveFile().orElseThrow(() -> new InvalidUserDataException(help)));
 	}
 
@@ -113,27 +145,23 @@ public final class MiteMappings {
 		return provider.getArchive().get().getAsFile().toPath();
 	}
 
-	public static String identifier(Project project, String game, Path input) {
+	public static Input inspect(Project project, String game, Path input) {
 		Path intermediary = intermediaryArchive(project);
 		Path loader = project.getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile().toPath();
 		String mcpPath = project.getExtensions().getByType(FishLoomExtension.class).getRuntime().get().mappings().path();
 
 		try {
-			var runtime = readLayer(intermediary, game, "official", "intermediary");
-			boolean direct = usesMcp(project);
+			var runtime = readTiny(intermediary, game);
 
-			if (direct && Files.mismatch(intermediary, input) != -1) {
-				throw new InvalidUserDataException("Development and runtime intermediary archives must match");
+			if (!"official".equals(runtime.getSrcNamespace()) || !runtime.getDstNamespaces().equals(List.of("intermediary")) || runtime.getClasses().isEmpty()) {
+				throw new InvalidUserDataException("Invalid MITE intermediary archive " + intermediary);
 			}
 
-			var dev = direct ? null : readLayer(input, game, "intermediary", "named");
-			// FishLoader's historical "named" column contains MCP names.
+			var selected = input.equals(intermediary) ? runtime : readTiny(input, game);
 			var mcp = read(ZipUtils.unpack(loader, mcpPath), "official", "named", loader);
-			checkLayers(runtime, dev, mcp);
-
-			// Version the named package access policy as well as both local Maven inputs.
-			return direct ? "-fish-mcp1-" + MiteMappingFingerprint.of(project, intermediary).substring(0, 24)
-					: "-fish2-" + MiteMappingFingerprint.of(project, intermediary, input).substring(0, 24);
+			Layer layer = validate(runtime, selected, mcp);
+			String fingerprint = MiteMappingFingerprint.of(project, intermediary, input);
+			return new Input(layer, "-fish3-" + fingerprint.substring(0, 24));
 		} catch (IOException e) {
 			throw new UncheckedIOException("Cannot read Tiny v2 mappings for " + game, e);
 		}
@@ -164,28 +192,116 @@ public final class MiteMappings {
 		ZipUtils.transform(jar, Map.of(owner.getName(named) + ".class", fix));
 	}
 
-	private static MemoryMappingTree readLayer(Path jar, String game, String source, String target) throws IOException {
-		var info = TinyJarInfo.get(jar);
-
-		if (!info.v2() || !game.equals(info.minecraftVersionId().orElse(game))) {
-			throw new InvalidUserDataException("Expected Tiny v2 mappings for " + game + " in " + jar);
+	private static MemoryMappingTree readTiny(Path input, String game) throws IOException {
+		if (input.getFileName().toString().endsWith(".tiny")) {
+			return parse(Files.readAllBytes(input));
 		}
 
-		return read(ZipUtils.unpack(jar, TinyJarInfo.MAPPINGS_PATH), source, target, jar);
+		var info = TinyJarInfo.get(input);
+
+		if (!info.v2() || !game.equals(info.minecraftVersionId().orElse(game))) {
+			throw new InvalidUserDataException("Expected Tiny v2 mappings for " + game + " in " + input);
+		}
+
+		return parse(ZipUtils.unpack(input, TinyJarInfo.MAPPINGS_PATH));
 	}
 
-	private static MemoryMappingTree read(byte[] data, String source, String target, Path jar) throws IOException {
+	private static MemoryMappingTree parse(byte[] data) throws IOException {
 		var tree = new MemoryMappingTree();
 
 		try (var reader = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(data), StandardCharsets.UTF_8))) {
 			Tiny2FileReader.read(reader, tree);
 		}
 
+		return tree;
+	}
+
+	private static MemoryMappingTree read(byte[] data, String source, String target, Path jar) throws IOException {
+		var tree = parse(data);
+
 		if (!source.equals(tree.getSrcNamespace()) || !tree.getDstNamespaces().equals(List.of(target)) || tree.getClasses().isEmpty()) {
 			throw new InvalidUserDataException("Expected Tiny v2 " + source + " -> " + target + " in " + jar);
 		}
 
 		return tree;
+	}
+
+	static Layer validate(MappingTreeView runtime, MappingTreeView selected, MappingTreeView mcp) {
+		if ("intermediary".equals(selected.getSrcNamespace()) && selected.getDstNamespaces().equals(List.of("named"))) {
+			checkLayers(runtime, selected, mcp);
+			return Layer.DEVELOPMENT;
+		}
+
+		boolean merged = selected.getDstNamespaces().equals(List.of("intermediary", "named"));
+
+		if (!"official".equals(selected.getSrcNamespace()) || !merged && !selected.getDstNamespaces().equals(List.of("intermediary"))) {
+			throw new InvalidUserDataException("Expected Tiny v2 intermediary -> named, official -> intermediary or official -> intermediary -> named");
+		}
+
+		checkLayers(runtime, null, mcp);
+
+		if (selected.getClasses().size() != runtime.getClasses().size()) {
+			throw new InvalidUserDataException("Class set differs from MITE intermediary");
+		}
+
+		var names = new HashSet<String>();
+
+		for (var cls : runtime.getClasses()) {
+			var other = selected.getClass(cls.getSrcName());
+
+			if (other == null || !cls.getDstName(0).equals(other.getDstName(0))) {
+				throw new InvalidUserDataException("Intermediary class mismatch: " + cls.getSrcName());
+			}
+
+			checkRuntimeMembers(cls.getFields(), other.getFields());
+			checkRuntimeMembers(cls.getMethods(), other.getMethods());
+
+			if (merged) {
+				checkNamed(other, 1, names);
+			}
+		}
+
+		return merged ? Layer.MERGED : Layer.INTERMEDIARY;
+	}
+
+	private static void checkRuntimeMembers(Collection<? extends MemberMappingView> expected, Collection<? extends MemberMappingView> actual) {
+		var remaining = new HashMap<String, String>();
+
+		for (var member : expected) {
+			remaining.put(member.getSrcName() + ":" + member.getSrcDesc(), member.getDstName(0));
+		}
+
+		for (var member : actual) {
+			String key = member.getSrcName() + ":" + member.getSrcDesc();
+			String name = remaining.getOrDefault(key, member.getSrcName());
+			remaining.remove(key);
+
+			if (!name.equals(member.getDstName(0))) {
+				throw new InvalidUserDataException("Intermediary member mismatch: " + member.getOwner().getSrcName() + "." + member.getSrcName());
+			}
+		}
+
+		if (!remaining.isEmpty()) {
+			throw new InvalidUserDataException("Missing intermediary member: " + remaining.keySet().iterator().next());
+		}
+	}
+
+	private static void checkNamed(MappingTreeView.ClassMappingView cls, int ns, Set<String> names) {
+		if (cls.getDstName(ns) == null || !names.add(cls.getDstName(ns))) {
+			throw new InvalidUserDataException("Missing or duplicate development class for " + cls.getSrcName());
+		}
+
+		for (var members : List.of(cls.getFields(), cls.getMethods())) {
+			var signatures = new HashSet<String>();
+
+			for (var member : members) {
+				String name = member.getDstName(ns);
+
+				if (!signatures.add((name == null ? member.getSrcName() : name) + ":" + member.getSrcDesc())) {
+					throw new InvalidUserDataException("Duplicate development member in " + cls.getSrcName() + ": " + name);
+				}
+			}
+		}
 	}
 
 	static void checkLayers(MappingTreeView runtime, @Nullable MappingTreeView dev, MappingTreeView mcp) {
@@ -201,11 +317,13 @@ public final class MiteMappings {
 			}
 
 			if (dev != null) {
-				var yarn = dev.getClass(name);
+				var development = dev.getClass(name);
 
-				if (yarn == null || yarn.getDstName(0) == null || !named.add(yarn.getDstName(0))) {
-					throw new InvalidUserDataException("Missing or duplicate Yarn class for " + name);
+				if (development == null) {
+					throw new InvalidUserDataException("Missing or duplicate development class for " + name);
 				}
+
+				checkNamed(development, 0, named);
 			}
 
 			// The generator drops undeclared mappings and adds propagated overrides.
@@ -219,7 +337,7 @@ public final class MiteMappings {
 		}
 
 		if (dev != null && names.size() != dev.getClasses().size()) {
-			throw new InvalidUserDataException("Yarn contains classes outside the MITE intermediary mappings");
+			throw new InvalidUserDataException("Development mapping contains classes outside the MITE intermediary mappings");
 		}
 	}
 

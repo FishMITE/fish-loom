@@ -65,15 +65,17 @@ import net.fabricmc.stitch.commands.CommandProposeFieldNames;
 
 public final class RemapMappingConfiguration extends MappingConfiguration {
 	private final ServiceFactory serviceFactory;
+	private final MiteMappings.@Nullable Layer layer;
 	private final Path baseTinyMappings;
 	public final Path tinyMappings;
 	public final Path tinyMappingsJar;
 	@Nullable
 	private Map<String, String> signatureFixes;
 
-	private RemapMappingConfiguration(String mappingsIdentifier, Path mappingsWorkingDir, Path inputJar, ServiceFactory serviceFactory) {
+	private RemapMappingConfiguration(String mappingsIdentifier, Path mappingsWorkingDir, Path inputJar, ServiceFactory serviceFactory, MiteMappings.@Nullable Layer layer) {
 		super(mappingsIdentifier, inputJar);
 		this.serviceFactory = serviceFactory;
+		this.layer = layer;
 		this.baseTinyMappings = mappingsWorkingDir.resolve("mappings-base.tiny");
 		this.tinyMappings = mappingsWorkingDir.resolve("mappings.tiny");
 		this.tinyMappingsJar = mappingsWorkingDir.resolve("mappings.jar");
@@ -82,14 +84,26 @@ public final class RemapMappingConfiguration extends MappingConfiguration {
 	public static RemapMappingConfiguration create(Project project, ServiceFactory serviceFactory, DependencyInfo dependency, MinecraftProvider minecraftProvider) {
 		final String version = dependency.getResolvedVersion();
 		final Path inputJar = resolveInputJar(dependency, "mappings");
-		final String mappingsName = StringUtils.removeSuffix(dependency.getDependency().getGroup() + "." + dependency.getDependency().getName(), "-unmerged");
-		final TinyJarInfo jarInfo = readJarInfo(inputJar, dependency, minecraftProvider, "mappings");
-		final String suffix = minecraftProvider instanceof MiteMinecraftProvider ? MiteMappings.identifier(project, minecraftProvider.minecraftVersion(), inputJar) : "";
-		final String mappingsIdentifier = createMappingsIdentifier(mappingsName, version, getMappingsClassifier(dependency, jarInfo.v2()), minecraftProvider.minecraftVersion()) + suffix;
+		final String mappingsName = minecraftProvider instanceof MiteMinecraftProvider && dependency.getDependency().getGroup() == null
+				? "fish.local" : StringUtils.removeSuffix(dependency.getDependency().getGroup() + "." + dependency.getDependency().getName(), "-unmerged");
+		final var mite = minecraftProvider instanceof MiteMinecraftProvider ? MiteMappings.inspect(project, minecraftProvider.minecraftVersion(), inputJar) : null;
+		final boolean v2 = mite != null || readJarInfo(inputJar, dependency, minecraftProvider, "mappings").v2();
+		final String mappingsIdentifier = createMappingsIdentifier(mappingsName, version, getMappingsClassifier(dependency, v2), minecraftProvider.minecraftVersion())
+				+ (mite == null ? "" : mite.suffix());
 		final Path workingDir = minecraftProvider.dir(mappingsIdentifier).toPath();
-		var mappingConfiguration = new RemapMappingConfiguration(mappingsIdentifier, workingDir, inputJar, serviceFactory);
+		var mappingConfiguration = new RemapMappingConfiguration(mappingsIdentifier, workingDir, inputJar, serviceFactory, mite == null ? null : mite.layer());
 
-		mappingConfiguration.setup(project, minecraftProvider, dependency, "mappings");
+		if (mite != null && inputJar.getFileName().toString().endsWith(".tiny")) {
+			try {
+				mappingConfiguration.prepare(minecraftProvider);
+				mappingConfiguration.setupMappings(project, minecraftProvider, null);
+			} catch (IOException e) {
+				throw new UncheckedIOException("Failed to prepare " + inputJar, e);
+			}
+		} else {
+			mappingConfiguration.setup(project, minecraftProvider, dependency, "mappings");
+		}
+
 		return mappingConfiguration;
 	}
 
@@ -110,8 +124,10 @@ public final class RemapMappingConfiguration extends MappingConfiguration {
 	}
 
 	@Override
-	protected void setupMappings(Project project, MinecraftProvider minecraftProvider, FileSystem inputJar) throws IOException {
-		extractSignatureFixes(inputJar);
+	protected void setupMappings(Project project, MinecraftProvider minecraftProvider, @Nullable FileSystem inputJar) throws IOException {
+		if (inputJar != null) {
+			extractSignatureFixes(inputJar);
+		}
 
 		boolean mite = minecraftProvider instanceof MiteMinecraftProvider;
 		Path marker = tinyMappings.resolveSibling("mappings.sha256");
@@ -119,10 +135,16 @@ public final class RemapMappingConfiguration extends MappingConfiguration {
 				|| !Files.readString(marker, StandardCharsets.ISO_8859_1).equals(MiteMappingFingerprint.of(project, tinyMappings, tinyMappingsJar)));
 
 		if (Files.notExists(tinyMappings) || minecraftProvider.refreshDeps() || repair) {
-			TinyJarInfo.extractMappings(inputJar, baseTinyMappings);
+			if (inputJar == null) {
+				Files.copy(inputJar(), baseTinyMappings, StandardCopyOption.REPLACE_EXISTING);
+			} else {
+				TinyJarInfo.extractMappings(inputJar, baseTinyMappings);
+			}
 
-			if (mite && MiteMappings.usesMcp(project)) {
+			if (layer == MiteMappings.Layer.INTERMEDIARY) {
 				MiteMappings.writeMcpMappings(baseTinyMappings, tinyMappings);
+			} else if (layer == MiteMappings.Layer.MERGED) {
+				Files.copy(baseTinyMappings, tinyMappings, StandardCopyOption.REPLACE_EXISTING);
 			} else {
 				storeMappings(project, minecraftProvider);
 			}

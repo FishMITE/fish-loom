@@ -55,6 +55,9 @@ jobs:
           public=https://maven.limingzxc.top/repository/maven-public/org/moddedmite
           for file in fishloader/4.0.1/fishloader-4.0.1{.pom,.jar,-lwjgl3.jar} \
                       intermediary/196/intermediary-196{.pom,-v2.jar} \
+                      intermediary/195/intermediary-195{.pom,-v2.jar} \
+                      mcp/196+build.1/mcp-196+build.1{.pom,-v2.jar} \
+                      mcp/195+build.1/mcp-195+build.1{.pom,-v2.jar} \
                       yarn/196+build.1/yarn-196+build.1{.pom,-v2.jar}; do
             curl -fsS --retry 3 --create-dirs "$public/$file" -o "build/rehearsal/org/moddedmite/$file"
           done
