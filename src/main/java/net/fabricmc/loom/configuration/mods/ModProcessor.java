@@ -49,6 +49,9 @@ import org.gradle.api.attributes.Usage;
 import org.gradle.api.provider.Provider;
 import org.moddedmite.loom.FishLoomGradlePlugin;
 import org.moddedmite.loom.configuration.loader.FishLoaderRemapper;
+import org.moddedmite.loom.configuration.mods.FishClassResources;
+import org.moddedmite.loom.configuration.mods.FishMixinRefmaps;
+import org.moddedmite.loom.configuration.mods.FishModMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,7 +64,6 @@ import net.fabricmc.loom.configuration.providers.mappings.MappingConfiguration;
 import net.fabricmc.loom.extension.RemapperExtensionHolder;
 import net.fabricmc.loom.util.Constants;
 import net.fabricmc.loom.util.IdentityBiMap;
-import net.fabricmc.loom.util.Pair;
 import net.fabricmc.loom.util.TinyRemapperHelper;
 import net.fabricmc.loom.util.TinyRemapperLoggerAdapter;
 import net.fabricmc.loom.util.ZipUtils;
@@ -126,10 +128,16 @@ public class ModProcessor {
 		return description;
 	}
 
-	private void stripNestedJars(Path path) {
+	private void stripNestedJars(Path path, boolean fish) {
 		// Strip out all contained jar info as we dont want loader to try and load the jars contained in dev.
 		try {
-			ZipUtils.transformJson(JsonObject.class, path, Map.of("fabric.mod.json", json -> {
+			String file = FishModMetadata.entry(path, fish);
+
+			if (file == null) {
+				return;
+			}
+
+			ZipUtils.transformJson(JsonObject.class, path, Map.of(file, json -> {
 				json.remove("jars");
 				return json;
 			}));
@@ -150,11 +158,12 @@ public class ModProcessor {
 			knownIndyBsms.addAll(modDependency.getMetadata().knownIdyBsms());
 		}
 
+		boolean fish = project.getPlugins().hasPlugin(FishLoomGradlePlugin.class);
 		TinyRemapper.Builder builder = TinyRemapper.newRemapper(TinyRemapperLoggerAdapter.INSTANCE)
 				.withKnownIndyBsm(knownIndyBsms)
 				.withMappings(TinyRemapperHelper.create(mappingConfiguration.getMappingsService(project, serviceFactory).getMappingTree(), productionNamespace.toString(), toM, true))
 				.renameInvalidLocals(false)
-				.extraAnalyzeVisitor(AccessWidenerAnalyzeVisitorProvider.createFromMods(productionNamespace.toString(), remapList));
+				.extraAnalyzeVisitor(AccessWidenerAnalyzeVisitorProvider.createFromMods(productionNamespace.toString(), remapList, fish));
 
 		final KotlinClasspathService kotlinClasspathService = serviceFactory.getOrNull(KotlinClasspathService.createOptions(project));
 		KotlinRemapperClassloader kotlinRemapperClassloader = null;
@@ -165,6 +174,14 @@ public class ModProcessor {
 		}
 
 		final IdentityBiMap<InputTag, ModDependency> inputTags = new IdentityBiMap<>();
+		Map<ModDependency, List<String>> inlinedConfigs = new HashMap<>();
+
+		if (fish) {
+			for (var mod : remapList) {
+				inlinedConfigs.put(mod, FishMixinRefmaps.inline(builder, mod.getInputFile(), tag -> mod == inputTags.getByKey(tag)));
+			}
+		}
+
 		final List<ModProcessorExtension> activeExtensions = ModProcessorExtension.EXTENSIONS.stream()
 				.filter(e -> remapList.stream().anyMatch(e::appliesTo))
 				.toList();
@@ -185,9 +202,8 @@ public class ModProcessor {
 			holder.apply(builder, productionNamespace.toString(), toM);
 		}
 
-		boolean fish = project.getPlugins().hasPlugin(FishLoomGradlePlugin.class);
-
 		if (fish) {
+			builder.extraPreApplyVisitor(new FishClassResources());
 			builder.withMappings(FishLoaderRemapper.aliases(mappingConfiguration.getMappingsService(project, serviceFactory).getMappingTree(), productionNamespace.toString(), toM));
 		}
 
@@ -198,9 +214,6 @@ public class ModProcessor {
 		}
 
 		remapper.readClassPath(extension.getMinecraftJars(productionNamespace).getFiles().stream().map(File::toPath).toArray(Path[]::new));
-
-		final Map<ModDependency, OutputConsumerPath> outputConsumerMap = new HashMap<>();
-		final Map<ModDependency, Pair<byte[], String>> accessWidenerMap = new HashMap<>();
 
 		for (RemapConfigurationSettings entry : extension.getRemapConfigurations()) {
 			for (File inputFile : entry.getSourceConfiguration().get().getFiles()) {
@@ -225,20 +238,26 @@ public class ModProcessor {
 			// Apply this in a second loop as we need to ensure all the inputs are on the classpath before remapping.
 			for (ModDependency dependency : remapList) {
 				try {
-					OutputConsumerPath outputConsumer = new OutputConsumerPath.Builder(getRemappedOutput(dependency)).build();
+					try (var outputConsumer = new OutputConsumerPath.Builder(getRemappedOutput(dependency)).build()) {
+						outputConsumer.addNonClassFiles(dependency.getInputFile(), NonClassCopyMode.FIX_META_INF, remapper);
+						remapper.apply(outputConsumer, inputTags.getByValue(dependency));
+					}
 
-					outputConsumer.addNonClassFiles(dependency.getInputFile(), NonClassCopyMode.FIX_META_INF, remapper);
-					outputConsumerMap.put(dependency, outputConsumer);
-
-					final AccessWidenerUtils.AccessWidenerData accessWidenerData = AccessWidenerUtils.readAccessWidenerData(dependency.getInputFile());
+					final AccessWidenerUtils.AccessWidenerData accessWidenerData = AccessWidenerUtils.readAccessWidenerData(dependency.getInputFile(), fish);
 
 					if (accessWidenerData != null) {
 						LOGGER.debug("Remapping access widener in {}", dependency.getInputFile());
 						byte[] remappedAw = AccessWidenerUtils.remapAccessWidener(accessWidenerData.content(), remapper.getEnvironment().getRemapper(), productionNamespace.toString(), toM);
-						accessWidenerMap.put(dependency, new Pair<>(remappedAw, accessWidenerData.path()));
+						ZipUtils.replace(getRemappedOutput(dependency), accessWidenerData.path(), remappedAw);
 					}
 
-					remapper.apply(outputConsumer, inputTags.getByValue(dependency));
+					if (fish) {
+						String file = FishModMetadata.entry(getRemappedOutput(dependency), true);
+
+						if (file != null) {
+							FishModMetadata.remapInterfaces(getRemappedOutput(dependency), file, remapper.getEnvironment().getRemapper());
+						}
+					}
 				} catch (Exception e) {
 					throw new RuntimeException("Failed to remap: " + dependency, e);
 				}
@@ -252,13 +271,10 @@ public class ModProcessor {
 		}
 
 		for (ModDependency dependency : remapList) {
-			outputConsumerMap.get(dependency).close();
-
 			final Path output = getRemappedOutput(dependency);
-			final Pair<byte[], String> accessWidener = accessWidenerMap.get(dependency);
 
-			if (accessWidener != null) {
-				ZipUtils.replace(output, accessWidener.right(), accessWidener.left());
+			if (fish) {
+				FishMixinRefmaps.detach(output, inlinedConfigs.get(dependency));
 			}
 
 			for (ModProcessorExtension modProcessorExtension : activeExtensions) {
@@ -267,7 +283,7 @@ public class ModProcessor {
 				}
 			}
 
-			stripNestedJars(output);
+			stripNestedJars(output, fish);
 			remapJarManifestEntries(output);
 			dependency.copyToCache(project, output, null);
 		}

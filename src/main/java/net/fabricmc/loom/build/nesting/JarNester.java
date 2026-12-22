@@ -35,24 +35,29 @@ import java.util.Map;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import org.moddedmite.loom.configuration.mods.FishModMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import net.fabricmc.loom.util.Check;
 import net.fabricmc.loom.util.ZipReprocessorUtil;
-import net.fabricmc.loom.util.fmj.FabricModJsonFactory;
 
 public class JarNester {
 	private static final Logger LOGGER = LoggerFactory.getLogger(JarNester.class);
 	private static final Gson GSON = new Gson();
 
 	public static void nestJars(Collection<File> jars, File modJar) {
+		nestJars(jars, modJar, false);
+	}
+
+	public static void nestJars(Collection<File> jars, File modJar, boolean fish) {
 		if (jars.isEmpty()) {
 			LOGGER.debug("Nothing to nest into {}", modJar.getName());
 			return;
 		}
 
-		Check.require(FabricModJsonFactory.isModJar(modJar), "Cannot nest jars into none mod jar " + modJar.getName());
+		String metadata = FishModMetadata.entry(modJar.toPath(), fish);
+		Check.require(metadata != null, "Cannot nest jars into none mod jar " + modJar.getName());
 
 		// Ensure deterministic ordering of entries in fabric.mod.json
 		Collection<File> sortedJars = jars.stream().sorted(Comparator.comparing(File::getName)).toList();
@@ -62,14 +67,14 @@ public class JarNester {
 
 			for (File file : sortedJars) {
 				String nestedJarPath = "META-INF/jars/" + file.getName();
-				Check.require(FabricModJsonFactory.isModJar(file), "Cannot nest none mod jar: " + file.getName());
+				Check.require(FishModMetadata.entry(file.toPath(), fish) != null, "Cannot nest none mod jar: " + file.getName());
 				Check.require(nestedJarPaths.putIfAbsent(nestedJarPath, file.toPath()) == null, "Cannot nest multiple jars at " + nestedJarPath);
 			}
 
 			ZipReprocessorUtil.appendZipEntries(modJar.toPath(), nestedJarPaths);
 			nestedJarPaths.keySet().forEach(path -> LOGGER.debug("Nested {} into {}", path, modJar.getName()));
 
-			ZipReprocessorUtil.transformZipEntry(modJar.toPath(), "fabric.mod.json", bytes -> {
+			ZipReprocessorUtil.transformZipEntry(modJar.toPath(), metadata, bytes -> {
 				JsonObject json = GSON.fromJson(new String(bytes), JsonObject.class);
 				JsonArray nestedJars = json.has("jars") ? json.getAsJsonArray("jars") : new JsonArray();
 

@@ -40,6 +40,7 @@ import java.util.stream.Stream;
 import org.gradle.api.Project;
 import org.jetbrains.annotations.VisibleForTesting;
 import org.jspecify.annotations.Nullable;
+import org.moddedmite.loom.configuration.mods.FishModMetadata;
 
 import net.fabricmc.loom.api.RemapConfigurationSettings;
 import net.fabricmc.loom.api.mappings.layered.MappingsNamespace;
@@ -47,7 +48,6 @@ import net.fabricmc.loom.api.processor.MarkdownJavadocOption;
 import net.fabricmc.loom.api.processor.SpecContext;
 import net.fabricmc.loom.util.AsyncCache;
 import net.fabricmc.loom.util.fmj.FabricModJson;
-import net.fabricmc.loom.util.fmj.FabricModJsonFactory;
 
 /**
  * @param modDependencies External mods that are depended on
@@ -85,7 +85,7 @@ public record RemappedSpecContext(
 
 			for (File artifact : artifacts) {
 				futures.add(fmjCache.get(artifact.toPath().toAbsolutePath().toString(), () -> {
-					return FabricModJsonFactory.createFromZipOptional(artifact.toPath())
+					return FishModMetadata.dependency(artifact.toPath(), projectView.fish())
 							.map(List::of)
 							.orElseGet(List::of);
 				}));
@@ -149,7 +149,7 @@ public record RemappedSpecContext(
 
 	private static Stream<FabricModJson> getMods(ProjectView.ArtifactUsage artifactUsage, RemappedProjectView projectView, AsyncCache<List<FabricModJson>> fmjCache, Stream<RemapConfigurationSettings> stream) {
 		return stream.flatMap(projectView.resolveArtifacts(artifactUsage))
-				.map(modFromZip(fmjCache))
+				.map(modFromZip(fmjCache, projectView.fish()))
 				.filter(Objects::nonNull);
 	}
 
@@ -159,10 +159,10 @@ public record RemappedSpecContext(
 				.collect(Collectors.toSet());
 	}
 
-	private static Function<Path, @Nullable FabricModJson> modFromZip(AsyncCache<List<FabricModJson>> fmjCache) {
+	private static Function<Path, @Nullable FabricModJson> modFromZip(AsyncCache<List<FabricModJson>> fmjCache, boolean fish) {
 		return zipPath -> {
 			final List<FabricModJson> list = fmjCache.getBlocking(zipPath.toAbsolutePath().toString(), () -> {
-				return FabricModJsonFactory.createFromZipOptional(zipPath)
+				return FishModMetadata.dependency(zipPath, fish)
 						.map(List::of)
 						.orElseGet(List::of);
 			});

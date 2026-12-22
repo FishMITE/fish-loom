@@ -37,8 +37,11 @@ import javax.inject.Inject;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.RegularFileProperty;
+import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Classpath;
+import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFile;
+import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.SkipWhenEmpty;
@@ -54,6 +57,10 @@ import net.fabricmc.tinyremapper.TinyRemapper;
 
 @DisableCachingByDefault
 public abstract class ValidateAccessWidenerTask extends DefaultTask {
+	@Input
+	@Optional
+	public abstract Property<String> getModId();
+
 	@SkipWhenEmpty
 	@InputFile
 	@PathSensitive(PathSensitivity.NONE)
@@ -85,7 +92,12 @@ public abstract class ValidateAccessWidenerTask extends DefaultTask {
 
 		final ClassTweakerValidatingVisitor validator = new ClassTweakerValidatingVisitor(tinyRemapper.getEnvironment(), (lineNumber, message) -> {
 			hasProblem.set(true);
-			getLogger().error("{} on line {}", message, lineNumber);
+
+			if (getModId().isPresent()) {
+				getLogger().error("{} {} line {}: {}", getModId().get(), getAccessWidener().get().getAsFile().getName(), lineNumber, message);
+			} else {
+				getLogger().error("{} on line {}", message, lineNumber);
+			}
 		});
 
 		final ClassTweakerReader accessWidenerReader = ClassTweakerReader.create(validator);

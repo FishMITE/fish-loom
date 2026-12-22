@@ -44,9 +44,11 @@ import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.LoomRemapGradlePlugin;
 import net.fabricmc.loom.LoomRepositoryPlugin;
 import net.fabricmc.loom.api.mappings.layered.MappingsNamespace;
+import net.fabricmc.loom.build.nesting.NestableJarGenerationTask;
 import net.fabricmc.loom.configuration.DependencyInfo;
 import net.fabricmc.loom.configuration.LoomConfigurations;
 import net.fabricmc.loom.configuration.providers.minecraft.MinecraftJarConfiguration;
+import net.fabricmc.loom.task.RemapJarTask;
 import net.fabricmc.loom.util.Constants;
 
 /** Configures the remapping variant of Loom for FishLoader mod development. */
@@ -154,6 +156,12 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 
 		// Keep client graphics and natives out of the shared server runtime.
 		configurations.named(Constants.Configurations.MINECRAFT_RUNTIME_LIBRARIES, config -> config.extendsFrom(configurations.getByName(RUNTIME_LIBRARIES)));
+		project.getTasks().withType(NestableJarGenerationTask.class).configureEach(task -> task.getFish().set(true));
+		project.getTasks().withType(RemapJarTask.class).configureEach(task -> {
+			task.getFish().set(true);
+			task.getLegacyAccessWidenerHeader().set(project.getExtensions().getByType(FishLoomExtension.class).getLegacyAccessWidenerHeader());
+		});
+
 		registerPrepareTask(project, true);
 		registerPrepareTask(project, false);
 	}

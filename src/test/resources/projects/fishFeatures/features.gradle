@@ -1,0 +1,66 @@
+version = '1.0.0'
+base.archivesName = 'features'
+sourceSets.main.java.setSrcDirs(['features'])
+sourceSets.main.resources.setSrcDirs(['resources'])
+fishLoom.legacyAccessWidenerHeader = !providers.gradleProperty('modern').isPresent()
+
+if (providers.gradleProperty('nest').isPresent()) {
+	repositories {
+		maven {
+			url = uri('nested')
+			metadataSources { artifact() }
+			content { includeGroup 'probe' }
+		}
+	}
+	dependencies {
+		include 'probe:plain:1.0.0'
+		include 'probe:child:1.0.0'
+	}
+}
+
+if (providers.gradleProperty('ric').isPresent()) {
+	dependencies {
+		modImplementation files(providers.gradleProperty('ric').get())
+	}
+}
+
+def ns = net.fabricmc.loom.api.mappings.layered.MappingsNamespace
+def namedGame = loom.getMinecraftJars(ns.NAMED)
+// The published 4.0.0 release reads net/minecraft/Minecraft.class on the parent classpath.
+def rawGame = loom.getMinecraftJars(providers.gradleProperty('original').isPresent() ? ns.INTERMEDIARY : ns.OFFICIAL)
+
+tasks.register('namedProbe', JavaExec) {
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'probe.Probe'
+	systemProperties loom.runs.server.systemProperties.get()
+	systemProperty 'java.awt.headless', 'true'
+	systemProperty 'minecraft.path', namedGame.singleFile
+	systemProperty 'probe.ric', providers.gradleProperty('ric').isPresent()
+	systemProperty 'fabric.classPathGroups', sourceSets.main.output.files.join(File.pathSeparator)
+}
+
+tasks.register('productionProbe', JavaExec) {
+	classpath = files(tasks.named('remapJar').flatMap {
+		it.archiveFile
+	}, rawGame, configurations.fishLoader, configurations.fishRuntimeLibraries)
+	mainClass = 'probe.Probe'
+	systemProperty 'java.awt.headless', 'true'
+	systemProperty 'minecraft.path', rawGame.singleFile
+	systemProperty 'fabric.addMods', tasks.named('remapJar').get().archiveFile.get().asFile
+}
+
+if (providers.gradleProperty('consume').isPresent()) {
+	sourceSets.main.java.setSrcDirs(['consumer'])
+	sourceSets.main.resources.setSrcDirs(['consumerResources'])
+	dependencies {
+		modImplementation files('api.jar')
+	}
+	tasks.register('recordConsumer') {
+		dependsOn 'compileJava'
+		def cp = sourceSets.main.compileClasspath
+		def marker = layout.buildDirectory.file('classpath.txt')
+		doLast {
+			marker.get().asFile.text = cp.files.join('\n')
+		}
+	}
+}

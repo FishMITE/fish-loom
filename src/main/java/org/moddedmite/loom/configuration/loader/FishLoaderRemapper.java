@@ -34,11 +34,16 @@ import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import org.moddedmite.loom.configuration.accesswidener.FishAccessWidener;
+
+import net.fabricmc.loom.configuration.mods.AccessWidenerUtils;
 import net.fabricmc.loom.util.FileSystemUtil;
 import net.fabricmc.loom.util.TinyRemapperHelper;
+import net.fabricmc.loom.util.ZipUtils;
 import net.fabricmc.mappingio.tree.MappingTree;
 import net.fabricmc.tinyremapper.IMappingProvider;
 import net.fabricmc.tinyremapper.TinyRemapper;
+import net.fabricmc.tinyremapper.extension.mixin.MixinExtension;
 
 /** Remap the loader's own classes. Its shaded libraries and multi-release entries stay byte-for-byte intact. */
 public final class FishLoaderRemapper {
@@ -62,16 +67,20 @@ public final class FishLoaderRemapper {
 		};
 	}
 
-	static void remap(Path input, Path game, MappingTree mappings, Path output) throws IOException {
+	static void remap(Path input, Path game, MappingTree mappings, String widener, Path output) throws IOException {
+		byte[] namedWidener;
 		Map<String, byte[]> classes = new ConcurrentHashMap<>();
 		TinyRemapper remapper = TinyRemapper.newRemapper()
 				.withMappings(TinyRemapperHelper.create(mappings, "intermediary", "named", false))
+				.extension(new MixinExtension())
 				.withMappings(aliases(mappings, "intermediary", "named"))
 				.build();
 
 		try (var fs = FileSystemUtil.getJarFileSystem(input)) {
 			remapper.readClassPath(game);
 			remapper.readInputs(fs.getPath("/" + ROOT));
+			namedWidener = AccessWidenerUtils.remapAccessWidener(FishAccessWidener.production(ZipUtils.unpack(input, widener)),
+					remapper.getEnvironment().getRemapper(), "intermediary", "named");
 			remapper.apply((name, bytes) -> classes.put(name + ".class", bytes));
 		} finally {
 			remapper.finish();
@@ -95,6 +104,8 @@ public final class FishLoaderRemapper {
 					}
 
 					target.write(bytes);
+				} else if (name.equals(widener)) {
+					target.write(namedWidener);
 				} else if (!entry.isDirectory()) {
 					try (var stream = source.getInputStream(entry)) {
 						stream.transferTo(target);

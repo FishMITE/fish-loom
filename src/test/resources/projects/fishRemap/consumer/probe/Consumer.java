@@ -24,11 +24,17 @@
 
 package probe;
 
-import net.fabricmc.loader.api.MappingResolver;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.Identifier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.jar.JarFile;
+
 import net.xiaoyu233.fml.FishLoader;
 import net.xiaoyu233.fml.reload.event.HandleChatCommandEvent;
+
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.util.Identifier;
+
+import net.fabricmc.loader.api.MappingResolver;
 
 public final class Consumer {
 	public static void main(String[] args) throws Exception {
@@ -49,6 +55,18 @@ public final class Consumer {
 
 			if (!api.getMethod("getRepairItem").getReturnType().getName().equals("net.minecraft.item.Item")) {
 				throw new AssertionError("RustedIronCore was not remapped");
+			}
+
+			try (var jar = new JarFile(Path.of(api.getProtectionDomain().getCodeSource().getLocation().toURI()).toFile())) {
+				String aw = new String(jar.getInputStream(jar.getEntry("rustedironcore.accesswidener")).readAllBytes(), StandardCharsets.UTF_8);
+				String meta = new String(jar.getInputStream(jar.getEntry("fml.mod.json")).readAllBytes(), StandardCharsets.UTF_8);
+				String mixin = new String(jar.getInputStream(jar.getEntry("moddedmite/rustedironcore/mixin/client/render/RenderGlobalMixin.class")).readAllBytes(), StandardCharsets.ISO_8859_1);
+
+				if (!aw.contains("net/minecraft/world/gen/feature/OreFeature") || !meta.contains("net/minecraft/item/itemgroup/ItemGroup")
+						|| !meta.contains("glacier.mixins.json") || !meta.contains("rustedironcore.mixins.json")
+						|| !mixin.contains("method_1377(F)V") || !mixin.contains("Lorg/lwjgl/opengl/GL11;glBlendFunc(II)V")) {
+					throw new AssertionError("RustedIronCore resources or WrapOperation selectors not remapped");
+				}
 			}
 
 			System.out.println("Linked RustedIronCore");

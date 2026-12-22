@@ -39,6 +39,7 @@ import org.gradle.api.Project;
 import org.gradle.api.artifacts.PublishArtifact;
 import org.gradle.api.attributes.Usage;
 import org.gradle.api.tasks.SourceSet;
+import org.moddedmite.loom.configuration.mods.FishModMetadata;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.LoomGradlePlugin;
@@ -103,7 +104,7 @@ public final class ModMetadata {
 		}
 
 		SourceSet[] resourceSourceSets = sourceSets.toArray(SourceSet[]::new);
-		File metadataFile = SourceSetHelper.findFirstFileInResource(FabricModJsonFactory.FABRIC_MOD_JSON, project, resourceSourceSets);
+		File metadataFile = FishModMetadata.find(project, resourceSourceSets);
 
 		if (metadataFile == null) {
 			return Optional.empty();

@@ -92,7 +92,7 @@ public class ModConfigurationRemapper {
 		final DependencyHandler dependencies = project.getDependencies();
 		final boolean fish = project.getPlugins().hasPlugin(FishLoomGradlePlugin.class);
 		// The MCP loader is part of the hierarchy used to resolve inherited Mod methods.
-		final String loaderKey = fish ? "-fish-" + Checksum.of(project.getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile()).sha256().hex(16) : "";
+		final String loaderKey = fish ? "-fish-v3-" + Checksum.of(project.getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile()).sha256().hex(16) : "";
 		// The configurations where the source and remapped artifacts go.
 		// key: source, value: target
 		final Map<Provider<? extends Configuration>, NamedDomainObjectProvider<? extends Configuration>> configsToRemap = new LinkedHashMap<>();

@@ -49,15 +49,15 @@ import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.SourceSet;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
+import org.moddedmite.loom.configuration.accesswidener.FishAccessWidener;
+import org.moddedmite.loom.configuration.mods.FishModMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import net.fabricmc.classtweaker.api.ClassTweakerReader;
-import net.fabricmc.classtweaker.api.ClassTweakerWriter;
-import net.fabricmc.classtweaker.visitors.ClassTweakerRemapperVisitor;
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.build.nesting.JarNester;
 import net.fabricmc.loom.configuration.accesswidener.AccessWidenerFile;
+import net.fabricmc.loom.configuration.mods.AccessWidenerUtils;
 import net.fabricmc.loom.configuration.mods.ArtifactMetadata;
 import net.fabricmc.loom.task.service.ClientEntriesService;
 import net.fabricmc.loom.task.service.MixinRefmapService;
@@ -82,6 +82,12 @@ public abstract class RemapJarTask extends AbstractRemapJarTask {
 	@Input
 	public abstract Property<Boolean> getAddNestedDependencies();
 
+	@Input
+	public abstract Property<Boolean> getFish();
+
+	@Input
+	public abstract Property<Boolean> getLegacyAccessWidenerHeader();
+
 	/**
 	 * Whether to optimize the fabric.mod.json file, by default this is false.
 	 *
@@ -104,6 +110,8 @@ public abstract class RemapJarTask extends AbstractRemapJarTask {
 		LoomGradleExtension extension = LoomGradleExtension.get(getProject());
 		final ConfigurationContainer configurations = getProject().getConfigurations();
 		getClasspath().from(configurations.named(extension.getMinecraftSourceSet().getCompileClasspathConfigurationName()));
+		getFish().convention(false);
+		getLegacyAccessWidenerHeader().convention(false);
 		getAddNestedDependencies().convention(true).finalizeValueOnRead();
 		getOptimizeFabricModJson().convention(false).finalizeValueOnRead();
 
@@ -146,6 +154,8 @@ public abstract class RemapJarTask extends AbstractRemapJarTask {
 				params.getManifestAttributes().put(Constants.Manifest.MIXIN_REMAP_TYPE, refmapRemapType.manifestValue());
 			}
 
+			params.getFish().set(getFish());
+			params.getLegacyAccessWidenerHeader().set(getLegacyAccessWidenerHeader());
 			params.getOptimizeFmj().set(getOptimizeFabricModJson().get());
 		});
 	}
@@ -156,6 +166,8 @@ public abstract class RemapJarTask extends AbstractRemapJarTask {
 
 		Property<Boolean> getUseMixinExtension();
 		Property<Boolean> getOptimizeFmj();
+		Property<Boolean> getFish();
+		Property<Boolean> getLegacyAccessWidenerHeader();
 
 		Property<TinyRemapperService.Options> getTinyRemapperServiceOptions();
 		ListProperty<MixinRefmapService.Options> getMixinRefmapServiceOptions();
@@ -195,7 +207,7 @@ public abstract class RemapJarTask extends AbstractRemapJarTask {
 					markClientOnlyClasses();
 				}
 
-				remapAccessWidener();
+				remapModResources();
 				addRefmaps(serviceFactory);
 				addNestedJars();
 				modifyJarManifest();
@@ -241,39 +253,37 @@ public abstract class RemapJarTask extends AbstractRemapJarTask {
 			ZipUtils.transformAsync(outputFile, tranformers);
 		}
 
-		private void remapAccessWidener() throws IOException {
+		private void remapModResources() throws IOException {
 			if (getParameters().namespacesMatch()) {
 				return;
 			}
 
-			final AccessWidenerFile accessWidenerFile = AccessWidenerFile.fromModJar(inputFile);
+			String metadata = FishModMetadata.entry(inputFile, getParameters().getFish().get());
+
+			if (metadata == null) {
+				return;
+			}
+
+			if (getParameters().getFish().get() && tinyRemapper != null) {
+				FishModMetadata.remapInterfaces(outputFile, metadata, tinyRemapper.getEnvironment().getRemapper());
+			}
+
+			final AccessWidenerFile accessWidenerFile = AccessWidenerFile.fromModJar(inputFile, metadata);
 
 			if (accessWidenerFile == null) {
 				return;
 			}
 
-			byte[] remapped = remapAccessWidener(accessWidenerFile.content());
+			byte[] remapped = AccessWidenerUtils.remapAccessWidener(accessWidenerFile.content(),
+					Objects.requireNonNull(tinyRemapper).getEnvironment().getRemapper(),
+					getParameters().getSourceNamespace().get(), getParameters().getTargetNamespace().get());
 
-			// Finally, replace the output with the remaped aw
+			if (getParameters().getLegacyAccessWidenerHeader().get() && !metadata.equals(FabricModJsonFactory.FABRIC_MOD_JSON)
+					&& "intermediary".equals(getParameters().getTargetNamespace().get())) {
+				remapped = FishAccessWidener.legacy(remapped);
+			}
+
 			ZipUtils.replace(outputFile, accessWidenerFile.path(), remapped);
-		}
-
-		private byte[] remapAccessWidener(byte[] input) {
-			Objects.requireNonNull(tinyRemapper, "tinyRemapper");
-
-			int version = ClassTweakerReader.readVersion(input);
-
-			ClassTweakerWriter writer = ClassTweakerWriter.create(version);
-			ClassTweakerRemapperVisitor remapper = new ClassTweakerRemapperVisitor(
-					writer,
-					tinyRemapper.getEnvironment().getRemapper(),
-					getParameters().getSourceNamespace().get(),
-					getParameters().getTargetNamespace().get()
-			);
-			ClassTweakerReader reader = ClassTweakerReader.create(remapper);
-			reader.read(input);
-
-			return writer.getOutput();
 		}
 
 		private void addNestedJars() {
@@ -284,7 +294,7 @@ public abstract class RemapJarTask extends AbstractRemapJarTask {
 				return;
 			}
 
-			JarNester.nestJars(nestedJars.getFiles(), outputFile.toFile());
+			JarNester.nestJars(nestedJars.getFiles(), outputFile.toFile(), getParameters().getFish().get());
 		}
 
 		private void addRefmaps(ServiceFactory serviceFactory) throws IOException {
@@ -294,7 +304,7 @@ public abstract class RemapJarTask extends AbstractRemapJarTask {
 
 			for (MixinRefmapService.Options options : getParameters().getMixinRefmapServiceOptions().get()) {
 				MixinRefmapService mixinRefmapService = serviceFactory.get(options);
-				mixinRefmapService.applyToJar(outputFile);
+				mixinRefmapService.applyToJar(outputFile, getParameters().getFish().get());
 			}
 		}
 

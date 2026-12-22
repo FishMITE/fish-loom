@@ -58,10 +58,11 @@ public record ArtifactMetadata(boolean isFabricMod, RemapRequirements remapRequi
 
 		try (FileSystemUtil.Delegate fs = FileSystemUtil.getJarFileSystem(artifact.path())) {
 			var fishMod = fish ? FishModMetadata.read(fs) : null;
-			isFabricMod = fishMod == null && FabricModJsonFactory.containsMod(fs);
+			isFabricMod = fishMod == null ? FabricModJsonFactory.containsMod(fs) : fishMod.file().equals(FabricModJsonFactory.FABRIC_MOD_JSON);
 
-			if (fishMod != null) {
+			if (fishMod != null && !isFabricMod) {
 				remapRequirements = RemapRequirements.OPT_IN;
+				refmapRemapType = MixinRemapType.STATIC;
 			}
 
 			final Path manifestPath = fs.getPath(Constants.Manifest.PATH);
@@ -81,7 +82,7 @@ public record ArtifactMetadata(boolean isFabricMod, RemapRequirements remapRequi
 					remapRequirements = Boolean.parseBoolean(remapValue) ? RemapRequirements.OPT_IN : RemapRequirements.OPT_OUT;
 				}
 
-				if (mixinRemapType != null) {
+				if (mixinRemapType != null && (fishMod == null || isFabricMod)) {
 					try {
 						refmapRemapType = MixinRemapType.valueOf(mixinRemapType.toUpperCase(Locale.ROOT));
 					} catch (IllegalArgumentException e) {

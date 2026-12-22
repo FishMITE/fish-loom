@@ -39,8 +39,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
 import org.gradle.api.Project;
 import org.gradle.api.tasks.SourceSet;
-import org.jspecify.annotations.Nullable;
 import org.jetbrains.annotations.VisibleForTesting;
+import org.jspecify.annotations.Nullable;
+import org.moddedmite.loom.configuration.mods.FishModMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -114,7 +115,7 @@ public final class FabricModJsonFactory {
 
 	@Nullable
 	public static FabricModJson createFromSourceSetsNullable(Project project, SourceSet... sourceSets) {
-		File file = SourceSetHelper.findFirstFileInResource(FABRIC_MOD_JSON, project, sourceSets);
+		File file = FishModMetadata.find(project, sourceSets);
 
 		if (file == null) {
 			return null;
@@ -124,6 +125,10 @@ public final class FabricModJsonFactory {
 			JsonObject modJson = readFmjJsonObject(file);
 			return create(modJson, new FabricModJsonSource.SourceSetSource(file.toPath(), SourceSetHelper.getResourceRoots(sourceSets)));
 		} catch (JsonSyntaxException e) {
+			if (!FABRIC_MOD_JSON.equals(file.getName())) {
+				throw new JsonSyntaxException("Failed to parse " + file, e);
+			}
+
 			LOGGER.warn("Failed to parse fabric.mod.json: {}", file.getAbsolutePath());
 			return null;
 		}

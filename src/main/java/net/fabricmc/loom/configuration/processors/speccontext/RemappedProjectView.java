@@ -34,9 +34,10 @@ import org.gradle.api.NamedDomainObjectList;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.attributes.Usage;
+import org.moddedmite.loom.FishLoomGradlePlugin;
 
-import net.fabricmc.loom.api.mappings.layered.MappingsNamespace;
 import net.fabricmc.loom.api.RemapConfigurationSettings;
+import net.fabricmc.loom.api.mappings.layered.MappingsNamespace;
 
 public interface RemappedProjectView extends ProjectView {
 	Function<RemapConfigurationSettings, Stream<Path>> resolveArtifacts(ArtifactUsage artifactUsage);
@@ -49,7 +50,16 @@ public interface RemappedProjectView extends ProjectView {
 
 	MappingsNamespace getProductionNamespace();
 
+	default boolean fish() {
+		return false;
+	}
+
 	class Impl extends AbstractProjectView implements RemappedProjectView {
+		@Override
+		public boolean fish() {
+			return project.getPlugins().hasPlugin(FishLoomGradlePlugin.class);
+		}
+
 		public Impl(Project project) {
 			super(project);
 		}

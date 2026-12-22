@@ -28,13 +28,13 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 
+import org.moddedmite.loom.configuration.mods.FishModMetadata;
 import org.objectweb.asm.commons.Remapper;
 
 import net.fabricmc.classtweaker.api.ClassTweakerReader;
 import net.fabricmc.classtweaker.api.ClassTweakerWriter;
 import net.fabricmc.classtweaker.visitors.ClassTweakerRemapperVisitor;
 import net.fabricmc.loom.util.fmj.FabricModJson;
-import net.fabricmc.loom.util.fmj.FabricModJsonFactory;
 
 public class AccessWidenerUtils {
 	/**
@@ -56,11 +56,16 @@ public class AccessWidenerUtils {
 	}
 
 	public static AccessWidenerData readAccessWidenerData(Path inputJar) throws IOException {
-		if (!FabricModJsonFactory.isModJar(inputJar)) {
+		return readAccessWidenerData(inputJar, false);
+	}
+
+	public static AccessWidenerData readAccessWidenerData(Path inputJar, boolean fish) throws IOException {
+		final FabricModJson fabricModJson = FishModMetadata.dependency(inputJar, fish).orElse(null);
+
+		if (fabricModJson == null) {
 			return null;
 		}
 
-		final FabricModJson fabricModJson = FabricModJsonFactory.createFromZip(inputJar);
 		final List<String> classTweakers = List.copyOf(fabricModJson.getClassTweakers().keySet());
 
 		if (classTweakers.isEmpty()) {

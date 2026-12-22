@@ -104,8 +104,9 @@ repositories {
 Fish Loom creates a private `fishLoaderNamed` copy after mapping the game.
 Loom's loader dependency classpath includes this copy for compilation and
 development runs. The original MCP JAR remains an input for remapping.
-Bundled dependencies, services, multi-release classes and resources are
-copied unchanged. The cache under `MITE-196/fish-loader/` uses the original
+The loader's own Mixin classes and access widener use Yarn in this copy.
+Bundled dependencies, services, multi-release classes and other resources
+are copied unchanged. The cache under `MITE-196/fish-loader/` uses the original
 loader, game, mappings and remapper version to distinguish local builds.
 
 Use `modImplementation`, `modApi`, `modCompileOnly` or `modRuntimeOnly` for
@@ -133,8 +134,48 @@ distinct from the instance method Yarn calls `contains`.
 
 Use the updated local loader for the named launch protocol. The original
 4.0.0 release supports the API remapping tests but lacks this protocol.
-Fish-specific access widener and Mixin resource processing and a full game
-launch are still pending.
+The integration probes below run Knot and transform game classes without
+opening a window or starting a world.
+
+### Fish Mod resources
+
+Declare the resources in `src/main/resources/fish.mod.json`. For example,
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "example",
+  "version": "1.0.0",
+  "accessWidener": "example.accesswidener",
+  "mixins": ["example.mixins.json"]
+}
+```
+
+Use Yarn names in source and an `accessWidener v2 named` header. Loom finds
+the local widener automatically, applies the loader rules and the local
+rules to the development game, and includes only transitive rules from
+compile/runtime dependencies. Run `validateAccessWidener` to check members.
+`remapJar` also validates the declared file.
+
+The published 4.0.0 loader expects the legacy `named` header on MCP rules.
+Fish Loom writes this by default for Fish and FML descriptors. With the
+updated loader, set `fishLoom.legacyAccessWidenerHeader = false` for the
+standard `intermediary` header. Both production formats contain MCP names.
+
+New Mods use static Mixin remapping. No annotation processor or refmap is
+required. When importing a legacy Fish dependency, Loom inlines declared
+refmap entries before translating selectors from MCP to Yarn. The development
+copy drops the config's refmap reference to avoid applying it twice.
+Literal game class resource paths passed directly to `getResource` or
+`getResourceAsStream` are mapped in both directions. Use the loader's
+mapping resolver for dynamically constructed names.
+
+Use `custom.loom:injected_interfaces` for compile-time interfaces and a
+Mixin for the corresponding runtime implementation. `include` writes
+nested JARs to `META-INF/jars` and updates the selected descriptor. For
+development, declare needed libraries and Mod dependencies on the Gradle
+classpath as well. Loom removes nested JAR declarations from remapped
+development dependencies to prevent duplicate loading.
 
 ### Runtime libraries and offline preparation
 
@@ -207,7 +248,7 @@ to check plugin registration, input validation and game setup without a game dow
 
 ### Mapping and runtime integration tests
 
-Run `:verifyFishMappings`, `:verifyFishRuntime` and `:verifyFishRemap` explicitly with JDK 25.
+Run the Fish integration tasks explicitly with JDK 25.
 The regular `test` task skips these suites. With sibling checkouts, prepare a
 local FishLoader 4.0.0 publication including the `lwjgl3` classifier and publish
 the two Tiny v2 mapping JARs to the local test repository.
@@ -228,6 +269,7 @@ and error handling. See `build/reports/tests/verifyFishMappings/index.html`.
 ```sh
 ./gradlew :verifyFishRuntime :verifyFishMappings :verifyFishRemap
 ./gradlew --offline :verifyFishRuntime :verifyFishMappings :verifyFishRemap
+./gradlew --offline :verifyFishAccessWidener :verifyFishMixin :verifyFishMetadata
 ```
 
 The first run downloads the vanilla client, R196 installer, original Maven
@@ -246,7 +288,10 @@ The remapping suite builds a small API Mod, consumes its MCP JAR as a
 dependency, then runs both Mods on named and MCP classpaths. Pass
 `-PfishRicJar=/path/to/rustedironcore-1.6.2.1.jar` to also check the legacy
 `fml.mod.json` and the mapped return type of `IRepairableMaterial.getRepairItem()`.
-See `build/reports/tests/verifyFishRemap/index.html`.
+The resource suites check both widener formats, cache invalidation, Mixin
+injection in Knot, AP refmap conversion, interface injection and nesting.
+With `-PfishRicJar`, the Mixin suite also exercises RIC discovery in Knot.
+Reports are under `build/reports/tests/<task>/index.html`.
 
 # Fabric Loom
 

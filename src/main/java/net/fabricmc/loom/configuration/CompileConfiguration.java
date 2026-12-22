@@ -47,6 +47,8 @@ import org.gradle.api.tasks.javadoc.Javadoc;
 import org.gradle.api.tasks.testing.Test;
 import org.jspecify.annotations.Nullable;
 import org.moddedmite.loom.FishLoomGradlePlugin;
+import org.moddedmite.loom.api.FishLoomExtension;
+import org.moddedmite.loom.configuration.accesswidener.FishAccessWidenerJarProcessor;
 import org.moddedmite.loom.configuration.loader.FishLoaderMappedProvider;
 import org.moddedmite.loom.configuration.minecraft.MiteGameVersion;
 import org.moddedmite.loom.configuration.minecraft.MiteMinecraftProvider;
@@ -292,7 +294,15 @@ public abstract class CompileConfiguration implements Runnable {
 		final LoomGradleExtension extension = configContext.extension();
 
 		final boolean enableTransitiveAccessWideners = extension.getEnableTransitiveAccessWideners().get();
-		extension.addMinecraftJarProcessor(AccessWidenerJarProcessor.class, "fabric-loom:access-widener", enableTransitiveAccessWideners, extension.getAccessWidenerPath());
+
+		if (getProject().getPlugins().hasPlugin(FishLoomGradlePlugin.class)) {
+			FishAccessWidenerJarProcessor.configureLocal(getProject());
+			var loader = getProject().getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile();
+			var runtime = getProject().getExtensions().getByType(FishLoomExtension.class).getRuntime().get();
+			extension.addMinecraftJarProcessor(FishAccessWidenerJarProcessor.class, enableTransitiveAccessWideners, extension.getAccessWidenerPath(), loader.toPath(), runtime.accessWidener());
+		} else {
+			extension.addMinecraftJarProcessor(AccessWidenerJarProcessor.class, "fabric-loom:access-widener", enableTransitiveAccessWideners, extension.getAccessWidenerPath());
+		}
 
 		if (extension.getEnableModProvidedJavadoc().get()) {
 			extension.addMinecraftJarProcessor(ModJavadocProcessor.class, "fabric-loom:mod-javadoc");

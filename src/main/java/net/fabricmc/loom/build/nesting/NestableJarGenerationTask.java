@@ -58,6 +58,7 @@ import org.gradle.api.tasks.TaskAction;
 import org.gradle.api.tasks.bundling.ZipEntryCompression;
 import org.gradle.work.DisableCachingByDefault;
 import org.jspecify.annotations.Nullable;
+import org.moddedmite.loom.configuration.mods.FishModMetadata;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -66,13 +67,19 @@ import net.fabricmc.loom.task.AbstractLoomTask;
 import net.fabricmc.loom.util.Checksum;
 import net.fabricmc.loom.util.DeletingFileVisitor;
 import net.fabricmc.loom.util.ZipReprocessorUtil;
-import net.fabricmc.loom.util.fmj.FabricModJsonFactory;
 
 @DisableCachingByDefault
 public abstract class NestableJarGenerationTask extends AbstractLoomTask {
 	private static final Logger LOGGER = LoggerFactory.getLogger(NestableJarGenerationTask.class);
 	private static final String SEMVER_REGEX = "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$";
 	private static final Pattern SEMVER_PATTERN = Pattern.compile(SEMVER_REGEX);
+
+	@Input
+	public abstract Property<Boolean> getFish();
+
+	public NestableJarGenerationTask() {
+		getFish().convention(false);
+	}
 
 	@InputFiles
 	@PathSensitive(PathSensitivity.NAME_ONLY)
@@ -232,13 +239,13 @@ public abstract class NestableJarGenerationTask extends AbstractLoomTask {
 			throw new UncheckedIOException("Failed to copy mod file %s".formatted(input), e);
 		}
 
-		if (FabricModJsonFactory.isModJar(input)) {
+		if (FishModMetadata.entry(input.toPath(), getFish().get()) != null) {
 			// Input is a mod, nothing needs to be done.
 			return;
 		}
 
 		try {
-			ZipReprocessorUtil.appendZipEntry(output.toPath(), "fabric.mod.json", modJsonFile.getBytes(StandardCharsets.UTF_8));
+			ZipReprocessorUtil.appendZipEntry(output.toPath(), getFish().get() ? "fish.mod.json" : "fabric.mod.json", modJsonFile.getBytes(StandardCharsets.UTF_8));
 		} catch (IOException e) {
 			throw new UncheckedIOException("Failed to add dummy mod while including %s".formatted(input), e);
 		}

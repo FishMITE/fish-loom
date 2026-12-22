@@ -38,13 +38,13 @@ import org.gradle.api.provider.Property;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.SourceSet;
+import org.moddedmite.loom.configuration.mods.FishModMetadata;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.extension.MixinExtension;
 import net.fabricmc.loom.task.RemapJarTask;
 import net.fabricmc.loom.util.ZipUtils;
 import net.fabricmc.loom.util.fmj.FabricModJson;
-import net.fabricmc.loom.util.fmj.FabricModJsonFactory;
 import net.fabricmc.loom.util.service.Service;
 import net.fabricmc.loom.util.service.ServiceFactory;
 import net.fabricmc.loom.util.service.ServiceType;
@@ -106,7 +106,11 @@ public class MixinRefmapService extends Service<MixinRefmapService.Options> {
 	}
 
 	public void applyToJar(Path path) throws IOException {
-		final FabricModJson fabricModJson = FabricModJsonFactory.createFromZipNullable(path);
+		applyToJar(path, false);
+	}
+
+	public void applyToJar(Path path, boolean fish) throws IOException {
+		final FabricModJson fabricModJson = FishModMetadata.dependency(path, fish).orElse(null);
 
 		if (fabricModJson == null) {
 			return;

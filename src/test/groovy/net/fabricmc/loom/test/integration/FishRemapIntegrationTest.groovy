@@ -139,7 +139,9 @@ class FishRemapIntegrationTest extends FishIntegrationSpec {
 				original.entries().each { entry ->
 					def copy = named.getJarEntry(entry.name)
 					assert copy != null
-					if (!entry.name.startsWith("net/xiaoyu233/fml/") || !entry.name.endsWith(".class")) {
+					if (entry.name == "fishmodloader.accesswidener") {
+						assert named.getInputStream(copy).text.contains("net/minecraft/block/Block\tmethod_5546")
+					} else if (!entry.name.startsWith("net/xiaoyu233/fml/") || !entry.name.endsWith(".class")) {
 						assert entry.crc == copy.crc
 					}
 				}

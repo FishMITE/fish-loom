@@ -53,6 +53,7 @@ public abstract class FishLoomExtension {
 				project.getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER), loaderVersion.get(), gameVersion.get(),
 				project.getExtensions().getByType(JavaPluginExtension.class).getToolchain().getLanguageVersion().get().asInt())));
 		runtime.finalizeValueOnRead();
+		getLegacyAccessWidenerHeader().convention(true);
 		getUseLegacyLibraries().convention(false).finalizeValueOnRead();
 	}
 
@@ -72,6 +73,9 @@ public abstract class FishLoomExtension {
 
 	/** Extra compatibility libraries from runtime.json. The client always uses LWJGL 3. */
 	public abstract Property<Boolean> getUseLegacyLibraries();
+
+	/** Released 4.0.0 reads MCP rules only when their header says named. */
+	public abstract Property<Boolean> getLegacyAccessWidenerHeader();
 
 	private static Provider<String> declaredVersion(Project project, String configuration, String module) {
 		return project.provider(() -> {

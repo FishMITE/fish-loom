@@ -51,6 +51,7 @@ import org.gradle.api.tasks.Optional;
 import org.jspecify.annotations.Nullable;
 import org.moddedmite.loom.FishLoomGradlePlugin;
 import org.moddedmite.loom.configuration.loader.FishLoaderRemapper;
+import org.moddedmite.loom.configuration.mods.FishClassResources;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.api.mappings.layered.MappingsNamespace;
@@ -198,6 +199,10 @@ public class TinyRemapperService extends Service<TinyRemapperService.Options> im
 			if (getOptions().getFishLoaderAliases().get()) {
 				builder.withMappings(FishLoaderRemapper.aliases(mappingsService.getMemoryMappingTree(), mappingsService.getFrom(), mappingsService.getTo()));
 			}
+		}
+
+		if (getOptions().getFishLoaderAliases().get()) {
+			builder.extraPreApplyVisitor(new FishClassResources());
 		}
 
 		if (!getOptions().getUselegacyMixinAP().get()) {

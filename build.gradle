@@ -363,6 +363,26 @@ tasks.register('verifyFishRemap', Test) {
 	mustRunAfter 'verifyFishRuntime', 'verifyFishMappings'
 }
 
+[
+	'AccessWidener',
+	'Mixin',
+	'Metadata'
+].eachWithIndex { feature, index ->
+	tasks.register("verifyFish${feature}", Test) {
+		configureFishIntegration(it)
+		description = "Verify Fish ${feature} processing on MITE-196."
+		include "**/Fish${feature}IntegrationTest.class"
+		if (feature == 'Mixin') {
+			systemProperty 'fish.test.ric', providers.gradleProperty('fishRicJar').map {
+				file(it).absolutePath
+			}.getOrElse('')
+		}
+		mustRunAfter 'verifyFishRuntime', 'verifyFishMappings', 'verifyFishRemap'
+		if (index> 0) mustRunAfter 'verifyFishAccessWidener'
+		if (index> 1) mustRunAfter 'verifyFishMixin'
+	}
+}
+
 // Workaround https://github.com/gradle/gradle/issues/25898
 tasks.withType(Test).configureEach {
 	jvmArgs = [
