@@ -34,6 +34,7 @@ import org.gradle.api.artifacts.Dependency;
 import org.gradle.api.artifacts.ExternalModuleDependency;
 import org.moddedmite.loom.FishLoomGradlePlugin;
 import org.moddedmite.loom.api.FishLoaderRuntime;
+import org.moddedmite.loom.api.FishLoomExtension;
 
 import net.fabricmc.loom.LoomGradleExtension;
 
@@ -58,6 +59,15 @@ public final class FishRuntimeLibraries {
 				config.getDependencies().addAll(modules(project, graphics.libraries())));
 		var natives = configurations.named(FishLoomGradlePlugin.LWJGL3_NATIVES, config ->
 				config.getDependencies().addAllLater(platform.map(key -> modules(project, graphics.natives().get(key)))));
+
+		// Reuse the validated bridge and Java bindings without adding natives to compilation.
+		if (project.getExtensions().getByType(FishLoomExtension.class).getClientCompileLibraries().get()) {
+			configurations.named("compileOnly", config -> {
+				config.getDependencies().add(project.getDependencies().create(project.files(lwjgl)));
+				config.getDependencies().addAll(modules(project, runtime.libraries().stream()
+						.filter(coordinate -> coordinate.startsWith("com.paulscode:soundsystem:")).toList()));
+			});
+		}
 
 		// Loom combines the standard client and server library configurations for merged games.
 		for (var run : LoomGradleExtension.get(project).getRuns()) {

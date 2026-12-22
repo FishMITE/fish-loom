@@ -42,7 +42,10 @@ the game or loader.
 Fish Loom registers the ModdedMITE public repository for FishLoader and both
 mapping layers. It obtains the installer ZIP from ModdedMITE releases and
 LWJGL 3 from Maven Central. A standard mod build only needs the three dependencies above. Declare a fixed FishLoader version without a classifier.
-The client automatically requests the same version's `:lwjgl3` artifact.
+For FishLoader 4.0.1 and newer, Fish Loom adds the matching `:lwjgl3` bridge,
+LWJGL Java bindings and Paulscode SoundSystem to `compileOnly`. Native
+libraries stay on the client runtime. Server-only projects can set
+`fishLoom.clientCompileLibraries = false` to compile without client artifacts.
 
 To override the published toolchain, prepare the [local repositories](#mapping-and-runtime-integration-tests)
 and set these properties in the mod's `gradle.properties`.
@@ -66,8 +69,8 @@ repositories in settings, as shown below.
 
 ### Test the published plugin locally
 
-Fish Loom uses its own Maven version (`org.moddedmite:fish-loom:1.0.3`).
-The plugin marker is `fish-loom:fish-loom.gradle.plugin:1.0.3`. The upstream
+Fish Loom uses its own Maven version (`org.moddedmite:fish-loom:1.0.4`).
+The plugin marker is `fish-loom:fish-loom.gradle.plugin:1.0.4`. The upstream
 Fabric Loom version stays separate so that the static Mixin compatibility
 check still accepts mods built with the previous `1.20.local` fork.
 
@@ -91,7 +94,7 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
-    plugins { id 'fish-loom' version '1.0.3' }
+    plugins { id 'fish-loom' version '1.0.4' }
 }
 ```
 
@@ -115,7 +118,7 @@ and disable release overwrites on the repository server.
 | --- | --- | --- | --- |
 | 1 | [mite-mappings](https://github.com/FishMITE/mite-mappings) | `196+build.1` | Intermediary and MCP for 195 and 196, plus Yarn for 196 |
 | 2 | [FishLoader](https://github.com/FishMITE/FishLoader) | `v4.0.1` | Main and LWJGL 3 JARs, both sources and POM |
-| 3 | Fish Loom | `v1.0.3` | Implementation, sources, POM, Gradle metadata and plugin marker |
+| 3 | Fish Loom | `v1.0.4` | Implementation, sources, POM, Gradle metadata and plugin marker |
 | 4 | [fish-example-mod](https://github.com/FishMITE/fish-example-mod) | Main branch | Build with public Maven defaults, then verify a clean offline rebuild |
 
 Use the manual workflow in each of the first three repositories. Wait for the
@@ -141,10 +144,10 @@ for file in intermediary/{195/intermediary-195,196/intermediary-196}{.pom,-v2.ja
 done
 (cd ../FishModLoader && python3 -B .github/scripts/publish.py 4.0.1 --local-repository "$repo")
 ./gradlew stageFishPublication
-python3 -B .github/scripts/test_publication.py 1.0.3
-python3 -B .github/scripts/publish.py 1.0.3 --local-repository "$repo"
+python3 -B .github/scripts/test_publication.py 1.0.4
+python3 -B .github/scripts/publish.py 1.0.4 --local-repository "$repo"
 ./gradlew verifyFishPublication -PfishPluginRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo"
-(cd ../fish-example-mod && ./gradlew build verifyExampleRuntime -Ploom_version=1.0.3 -PfishLoomRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo")
+(cd ../fish-example-mod && ./gradlew build verifyExampleRuntime -Ploom_version=1.0.4 -PfishLoomRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo")
 ```
 
 ### MITE mappings

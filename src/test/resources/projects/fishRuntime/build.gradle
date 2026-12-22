@@ -18,6 +18,7 @@ dependencies {
 fishLoom.useLegacyLibraries = providers.gradleProperty('legacy').isPresent()
 
 if (providers.gradleProperty('serverOnly').isPresent()) {
+	fishLoom.clientCompileLibraries = false
 	[
 		configurations.fishLwjgl3,
 		configurations.fishLwjgl3Natives,

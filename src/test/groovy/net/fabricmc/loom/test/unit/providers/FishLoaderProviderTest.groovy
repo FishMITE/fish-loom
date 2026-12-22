@@ -113,6 +113,31 @@ class FishLoaderProviderTest extends Specification {
 		project.configurations.fishLwjgl3.files.size() == 5
 	}
 
+	def "client compile libraries expose the bridge and sound without natives or server graphics"() {
+		given:
+		project.fishLoom.clientCompileLibraries.set(true)
+		writeLoader()
+		writeBridge(bridge)
+
+		when:
+		FishLoomGradlePlugin.setup(project)
+		def configs = project.configurations
+		def files = configs.resolvable("probeCompileOnly") {
+			extendsFrom(configs.compileOnly)
+			exclude group: "org.jetbrains", module: "annotations"
+		}.get().files
+
+		then:
+		files.contains(bridge)
+		files.any { it.name.startsWith("lwjgl-opengl-") }
+		files.any { it.name.startsWith("soundsystem-") }
+		!files.any { it.name.contains("-natives-") }
+		configs.fishLwjgl3Natives.state == Configuration.State.UNRESOLVED
+		!configs.fishRuntimeLibraries.files.any {
+			it == bridge || it.name.startsWith("lwjgl-")
+		}
+	}
+
 	def "the client can supply a local compatibility JAR when the repository lacks the classifier"() {
 		given:
 		writeLoader()
