@@ -38,6 +38,35 @@ import static net.fabricmc.loom.test.util.ZipTestUtils.createZip
 import static net.fabricmc.loom.test.util.ZipTestUtils.manifest
 
 class ArtifactMetadataTest extends Specification {
+	def "Fish metadata selects remapping only in Fish Loom"() {
+		given:
+		def zip = createZip(entries)
+
+		expect:
+		ArtifactMetadata.create(createArtifact(zip), "1.4", MIXIN, true).shouldRemap() == remap
+		!createMetadata(zip).shouldRemap()
+
+		where:
+		remap | entries
+		true  | ["fish.mod.json": '{"id":"api","version":"1"}']
+		true  | ["fml.mod.json": '{"id":"legacy","version":"1"}']
+		true  | ["fish.mod.json": '{"id":"api","version":"1"}', "fml.mod.json": "invalid"]
+		false | ["other.json": "{}"]
+		false | ["fish.mod.json": '{"id":"api","version":"1"}', "META-INF/MANIFEST.MF": manifest("Fabric-Mapping-Namespace", "named")]
+		false | ["fish.mod.json": '{"id":"api","version":"1"}', "META-INF/MANIFEST.MF": manifest("Fabric-Loom-Remap", "false")]
+	}
+
+	def "Fish metadata errors never fall through to legacy files"() {
+		given:
+		def zip = createZip(["fish.mod.json": "{}", "fml.mod.json": '{"id":"legacy","version":"1"}'])
+
+		when:
+		ArtifactMetadata.create(createArtifact(zip), "1.4", MIXIN, true)
+
+		then:
+		thrown(IOException)
+	}
+
 	def "is fabric mod"() {
 		given:
 		def zip = createZip(entries)

@@ -28,6 +28,8 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.player.PlayerEntity;
+import net.xiaoyu233.fml.reload.event.HandleChatCommandEvent;
 
 public final class RuntimeProbe {
 	public static MinecraftClient getClient() {
@@ -36,6 +38,13 @@ public final class RuntimeProbe {
 
 	public static void main(String[] args) throws Exception {
 		ClassLoader loader = RuntimeProbe.class.getClassLoader();
+		PlayerEntity player = new HandleChatCommandEvent(null, "test", null, null).getPlayer();
+
+		if (player != null || HandleChatCommandEvent.class.getMethod("getPlayer").getReturnType() != PlayerEntity.class
+				|| java.util.Collections.list(loader.getResources("net/xiaoyu233/fml/FishLoader.class")).size() != 1) {
+			throw new AssertionError("Expected one FishLoader with the Yarn event API");
+		}
+
 		Class<?> behavior = Class.forName("net.minecraft.block.dispenser.BoatDispenserBehavior", false, loader);
 		MethodHandles.publicLookup().findConstructor(behavior, MethodType.methodType(void.class));
 

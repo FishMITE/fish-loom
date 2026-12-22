@@ -1,0 +1,59 @@
+def consumer = providers.gradleProperty('consumer').isPresent()
+def part = consumer ? 'consumer' : 'api'
+def mcp = loom.getMinecraftJars(net.fabricmc.loom.api.mappings.layered.MappingsNamespace.INTERMEDIARY)
+def ric = providers.gradleProperty('ric')
+
+version = '1.0.0'
+base.archivesName = part
+sourceSets.main.java.setSrcDirs([part])
+sourceSets.main.resources.setSrcDirs([part + 'Resources'])
+
+if (consumer) {
+	dependencies {
+		modImplementation files('mod-api.jar')
+		if (ric.isPresent()) {
+			modImplementation files(ric.get())
+		}
+	}
+}
+
+tasks.register('linkNamed', JavaExec) {
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'probe.Consumer'
+	systemProperties loom.runs.server.systemProperties.get()
+	args 'net.minecraft.entity.player.PlayerEntity'
+	if (ric.isPresent()) {
+		args 'ric'
+	}
+}
+
+tasks.register('linkProduction', JavaExec) {
+	classpath = files(tasks.named('remapJar').flatMap {
+		it.archiveFile
+	}, 'mod-api.jar', mcp, configurations.fishLoader, configurations.fishRuntimeLibraries)
+	mainClass = 'probe.Consumer'
+	args 'net.minecraft.EntityPlayer'
+	if (providers.gradleProperty('original').isPresent()) {
+		args 'original'
+	}
+}
+
+if (providers.gradleProperty('devCheck').isPresent()) {
+	sourceSets.main.java.setSrcDirs(['dev'])
+	def named = configurations.fishLoaderNamed
+	def marker = layout.buildDirectory.file('named-loader.txt')
+	tasks.register('recordNamedLoader') {
+		def jar = named.singleFile
+		outputs.file(marker)
+		doLast {
+			marker.get().asFile.text = jar.absolutePath
+		}
+	}
+	tasks.register('checkNamedLaunch', JavaExec) {
+		dependsOn 'recordNamedLoader'
+		classpath = sourceSets.main.runtimeClasspath
+		mainClass = 'probe.DevCheck'
+		systemProperties loom.runs.server.systemProperties.get()
+		args mcp.singleFile
+	}
+}

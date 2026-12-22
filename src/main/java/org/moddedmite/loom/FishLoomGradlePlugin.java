@@ -52,6 +52,7 @@ import net.fabricmc.loom.util.Constants;
 /** Configures the remapping variant of Loom for FishLoader mod development. */
 public class FishLoomGradlePlugin implements Plugin<Project> {
 	public static final String FISH_LOADER = "fishLoader";
+	public static final String FISH_LOADER_NAMED = "fishLoaderNamed";
 	public static final String INSTALLER = "miteInstaller";
 	public static final String INTERMEDIARY = "miteIntermediary";
 	public static final String RUNTIME_LIBRARIES = "fishRuntimeLibraries";
@@ -76,13 +77,19 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		loom.getUseIntermediateMappings().finalizeValue();
 		loom.getProductionNamespace().set(MappingsNamespace.INTERMEDIARY.toString());
 		loom.getProductionNamespace().finalizeValue();
-		loom.getRuns().configureEach(run -> run.getSystemProperties().putAll(run.getRuntimeEnvironment()
-				.map(side -> "client".equalsIgnoreCase(side) ? Map.of("fish.lwjgl3", "true") : Map.<String, String>of())));
+		loom.getRuns().configureEach(run -> {
+			run.getSystemProperties().put("fabric.development", "true");
+			run.getSystemProperties().put("fish.runtimeNamespace", "named");
+			run.getSystemProperties().putAll(run.getRuntimeEnvironment()
+					.map(side -> "client".equalsIgnoreCase(side) ? Map.of("fish.lwjgl3", "true") : Map.<String, String>of()));
+		});
 		project.getExtensions().getByType(JavaPluginExtension.class).getToolchain().getLanguageVersion().convention(JavaLanguageVersion.of(25));
 
 		var configurations = project.getConfigurations();
 		// The original loader and installer are inputs, never dependencies of the published mod.
 		configurations.register(FISH_LOADER, FishLoomGradlePlugin::configureInput);
+		var namedLoader = configurations.register(FISH_LOADER_NAMED, FishLoomGradlePlugin::configureInput);
+		configurations.named(Constants.Configurations.LOADER_DEPENDENCIES, config -> config.extendsFrom(namedLoader.get()));
 		var intermediary = configurations.register(INTERMEDIARY, config -> {
 			configureInput(config);
 			config.getDependencies().addLater(fish.getGameVersion().map(game -> project.getDependencies().create("org.moddedmite:intermediary:" + game.id() + ":v2")));
@@ -158,7 +165,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		project.getTasks().register("prepareFish" + side + "Runtime", PrepareFishRuntimeTask.class, task -> {
 			task.setGroup("Fish Loom");
 			task.setDescription("Prepare the FishLoader " + side + " runtime for offline development.");
-			task.getArtifacts().from(configurations.named(FISH_LOADER), configurations.named(RUNTIME_LIBRARIES),
+			task.getArtifacts().from(configurations.named(FISH_LOADER), configurations.named(FISH_LOADER_NAMED), configurations.named(RUNTIME_LIBRARIES),
 					configurations.named(Constants.Configurations.LOOM_DEVELOPMENT_DEPENDENCIES),
 					configurations.named(Constants.Configurations.MAPPINGS_FINAL),
 					loom.getMinecraftJars(MappingsNamespace.OFFICIAL), loom.getMinecraftJars(MappingsNamespace.INTERMEDIARY),
@@ -193,6 +200,12 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		}
 
 		for (var run : LoomGradleExtension.get(project).getRuns()) {
+			var properties = run.getSystemProperties().get();
+
+			if (!"true".equals(properties.get("fabric.development")) || !"named".equals(properties.get("fish.runtimeNamespace"))) {
+				throw new InvalidUserDataException("Fish Loom requires fabric.development=true and fish.runtimeNamespace=named for " + run.getName());
+			}
+
 			if ("client".equalsIgnoreCase(run.getRuntimeEnvironment().getOrNull())
 					&& !"true".equals(run.getSystemProperties().get().get("fish.lwjgl3"))) {
 				throw new InvalidUserDataException("Fish Loom requires LWJGL 3 with SDL3. Keep fish.lwjgl3 enabled for " + run.getName() + ".");

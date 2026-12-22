@@ -47,6 +47,7 @@ import org.gradle.api.tasks.javadoc.Javadoc;
 import org.gradle.api.tasks.testing.Test;
 import org.jspecify.annotations.Nullable;
 import org.moddedmite.loom.FishLoomGradlePlugin;
+import org.moddedmite.loom.configuration.loader.FishLoaderMappedProvider;
 import org.moddedmite.loom.configuration.minecraft.MiteGameVersion;
 import org.moddedmite.loom.configuration.minecraft.MiteMinecraftProvider;
 
@@ -163,6 +164,10 @@ public abstract class CompileConfiguration implements Runnable {
 				createProcessedNamedMinecraftProvider(configContext, minecraftJarProcessorManager);
 
 				provideMappedMinecraft(configContext, cacheLock);
+
+				if (mite != null) {
+					FishLoaderMappedProvider.setup(configContext);
+				}
 
 				var dependencyManager = new LoomDependencyManager(getProject(), serviceFactory, extension);
 				dependencyManager.handleDependencies();

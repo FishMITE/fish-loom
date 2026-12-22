@@ -49,6 +49,8 @@ import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.Nested;
 import org.gradle.api.tasks.Optional;
 import org.jspecify.annotations.Nullable;
+import org.moddedmite.loom.FishLoomGradlePlugin;
+import org.moddedmite.loom.configuration.loader.FishLoaderRemapper;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.api.mappings.layered.MappingsNamespace;
@@ -78,6 +80,8 @@ public class TinyRemapperService extends Service<TinyRemapperService.Options> im
 		ListProperty<MappingsService.Options> getMappings();
 		@Input
 		Property<Boolean> getUselegacyMixinAP();
+		@Input
+		Property<Boolean> getFishLoaderAliases();
 		@Nested
 		ListProperty<MixinAPMappingService.Options> getMixinApMappings();
 		@Nested
@@ -104,6 +108,7 @@ public class TinyRemapperService extends Service<TinyRemapperService.Options> im
 			options.getFrom().set(remapJarTask.getSourceNamespace());
 			options.getTo().set(remapJarTask.getTargetNamespace());
 			options.getMappings().add(MappingsService.createForRemapTask(remapJarTask));
+			options.getFishLoaderAliases().set(project.getPlugins().hasPlugin(FishLoomGradlePlugin.class) && remapJarTask.getCustomMappings().isEmpty());
 
 			if (legacyMixin) {
 				options.getMixinApMappings().set(MixinAPMappingService.createOptions(project, options.getFrom(), options.getTo()));
@@ -125,6 +130,7 @@ public class TinyRemapperService extends Service<TinyRemapperService.Options> im
 			options.getFrom().set(from);
 			options.getTo().set(to);
 			options.getMappings().add(MappingsService.createOptionsWithProjectMappings(project, options.getFrom(), options.getTo()));
+			options.getFishLoaderAliases().set(project.getPlugins().hasPlugin(FishLoomGradlePlugin.class));
 			options.getUselegacyMixinAP().set(true);
 			options.getClasspath().from(classpath);
 			options.getKnownIndyBsms().set(extension.getKnownIndyBsms().get().stream().sorted().toList());
@@ -188,6 +194,10 @@ public class TinyRemapperService extends Service<TinyRemapperService.Options> im
 		for (MappingsService.Options options : getOptions().getMappings().get()) {
 			MappingsService mappingsService = getServiceFactory().get(options);
 			builder.withMappings(mappingsService.getMappingsProvider());
+
+			if (getOptions().getFishLoaderAliases().get()) {
+				builder.withMappings(FishLoaderRemapper.aliases(mappingsService.getMemoryMappingTree(), mappingsService.getFrom(), mappingsService.getTo()));
+			}
 		}
 
 		if (!getOptions().getUselegacyMixinAP().get()) {

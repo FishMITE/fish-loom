@@ -62,6 +62,7 @@ import org.gradle.api.tasks.SourceSet;
 import org.gradle.jvm.JvmLibrary;
 import org.gradle.language.base.artifact.SourcesArtifact;
 import org.jspecify.annotations.Nullable;
+import org.moddedmite.loom.FishLoomGradlePlugin;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -89,6 +90,9 @@ public class ModConfigurationRemapper {
 
 	public static void supplyModConfigurations(Project project, ServiceFactory serviceFactory, String mappingsSuffix, LoomGradleExtension extension, SourceRemapper sourceRemapper) {
 		final DependencyHandler dependencies = project.getDependencies();
+		final boolean fish = project.getPlugins().hasPlugin(FishLoomGradlePlugin.class);
+		// The MCP loader is part of the hierarchy used to resolve inherited Mod methods.
+		final String loaderKey = fish ? "-fish-" + Checksum.of(project.getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile()).sha256().hex(16) : "";
 		// The configurations where the source and remapped artifacts go.
 		// key: source, value: target
 		final Map<Provider<? extends Configuration>, NamedDomainObjectProvider<? extends Configuration>> configsToRemap = new LinkedHashMap<>();
@@ -145,7 +149,7 @@ public class ModConfigurationRemapper {
 		}
 
 		final ModDependencyOptions modDependencyOptions = ModDependencyOptions.create(project, ModDependencyOptions.class, options -> {
-			options.getMappings().set(mappingsSuffix);
+			options.getMappings().set(mappingsSuffix + loaderKey);
 			options.getInlineRefmap().set(extension.getMixin().getInlineDependencyRefmaps());
 			options.getMinecraftJarNames().set(project.files(extension.getMinecraftJars(extension.getProductionNamespaceEnum().get()))
 					.getFiles()
@@ -171,7 +175,7 @@ public class ModConfigurationRemapper {
 			 */
 			final NamedDomainObjectProvider<? extends Configuration> clientRemappedConfig = clientConfigsToRemap.get(sourceConfig);
 			List<ArtifactRef> artifactRefs = resolveArtifacts(project, sourceConfig);
-			Map<ArtifactRef, ArtifactMetadata> metadataMap = getMetadata(artifactRefs, metaCache, extension.getDefaultMixinRemapTypeEnum().get());
+			Map<ArtifactRef, ArtifactMetadata> metadataMap = getMetadata(artifactRefs, metaCache, extension.getDefaultMixinRemapTypeEnum().get(), fish);
 			final List<ModDependency> modDependencies = new ArrayList<>();
 
 			for (ArtifactRef artifact : artifactRefs) {
@@ -239,13 +243,13 @@ public class ModConfigurationRemapper {
 		});
 	}
 
-	private static Map<ArtifactRef, ArtifactMetadata> getMetadata(List<ArtifactRef> artifacts, AsyncCache<ArtifactMetadata> cache, ArtifactMetadata.MixinRemapType defaultMixinRemapType) {
+	private static Map<ArtifactRef, ArtifactMetadata> getMetadata(List<ArtifactRef> artifacts, AsyncCache<ArtifactMetadata> cache, ArtifactMetadata.MixinRemapType defaultMixinRemapType, boolean fish) {
 		var futures = new HashMap<ArtifactRef, CompletableFuture<ArtifactMetadata>>();
 
 		for (ArtifactRef artifact : artifacts) {
 			CompletableFuture<ArtifactMetadata> future = cache.get(artifact, () -> {
 				try {
-					return ArtifactMetadata.create(artifact, LoomGradlePlugin.LOOM_VERSION, defaultMixinRemapType);
+					return ArtifactMetadata.create(artifact, LoomGradlePlugin.LOOM_VERSION, defaultMixinRemapType, fish);
 				} catch (IOException e) {
 					throw ExceptionUtil.createDescriptiveWrapper(UncheckedIOException::new, "Failed to read metadata from " + artifact.path(), e);
 				}

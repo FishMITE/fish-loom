@@ -37,6 +37,7 @@ import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 
 import org.jspecify.annotations.Nullable;
+import org.moddedmite.loom.configuration.mods.FishModMetadata;
 
 import net.fabricmc.loom.configuration.InstallerData;
 import net.fabricmc.loom.util.Constants;
@@ -45,6 +46,10 @@ import net.fabricmc.loom.util.fmj.FabricModJsonFactory;
 
 public record ArtifactMetadata(boolean isFabricMod, RemapRequirements remapRequirements, @Nullable InstallerData installerData, MixinRemapType mixinRemapType, List<String> knownIdyBsms) {
 	public static ArtifactMetadata create(ArtifactRef artifact, String currentLoomVersion, MixinRemapType defaultMixinRemapType) throws IOException {
+		return create(artifact, currentLoomVersion, defaultMixinRemapType, false);
+	}
+
+	public static ArtifactMetadata create(ArtifactRef artifact, String currentLoomVersion, MixinRemapType defaultMixinRemapType, boolean fish) throws IOException {
 		boolean isFabricMod;
 		RemapRequirements remapRequirements = RemapRequirements.DEFAULT;
 		InstallerData installerData = null;
@@ -52,7 +57,13 @@ public record ArtifactMetadata(boolean isFabricMod, RemapRequirements remapRequi
 		List<String> knownIndyBsms = new ArrayList<>();
 
 		try (FileSystemUtil.Delegate fs = FileSystemUtil.getJarFileSystem(artifact.path())) {
-			isFabricMod = FabricModJsonFactory.containsMod(fs);
+			var fishMod = fish ? FishModMetadata.read(fs) : null;
+			isFabricMod = fishMod == null && FabricModJsonFactory.containsMod(fs);
+
+			if (fishMod != null) {
+				remapRequirements = RemapRequirements.OPT_IN;
+			}
+
 			final Path manifestPath = fs.getPath(Constants.Manifest.PATH);
 
 			if (Files.exists(manifestPath)) {
@@ -63,7 +74,9 @@ public record ArtifactMetadata(boolean isFabricMod, RemapRequirements remapRequi
 				final String mixinRemapType = mainAttributes.getValue(Constants.Manifest.MIXIN_REMAP_TYPE);
 				final String knownIndyBsmsValue = mainAttributes.getValue(Constants.Manifest.KNOWN_IDY_BSMS);
 
-				if (remapValue != null) {
+				if (fish && "named".equals(mainAttributes.getValue(Constants.Manifest.MAPPING_NAMESPACE))) {
+					remapRequirements = RemapRequirements.OPT_OUT;
+				} else if (remapValue != null) {
 					// Support opting into and out of remapping with "Fabric-Loom-Remap" manifest entry
 					remapRequirements = Boolean.parseBoolean(remapValue) ? RemapRequirements.OPT_IN : RemapRequirements.OPT_OUT;
 				}

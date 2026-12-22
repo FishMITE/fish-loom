@@ -53,7 +53,7 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 		Checksum.of(game).sha256().hex() == GAME_SHA256
 		!new File(game.parentFile, "minecraft-server.jar").exists()
 		!new File(game.parentFile, "minecraft-merged.jar").exists()
-		report(SERVER).size() == 19
+		report(SERVER).size() == 20
 		report(SERVER).every {
 			!it.startsWith("lwjgl-") && !it.contains("-lwjgl3") && !it.startsWith("jinput-")
 		}
@@ -67,8 +67,8 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 		then:
 		result.output.contains("net.minecraft.client.MinecraftClient linked with LWJGL 3.")
 		result.task(":verifyPlatforms").outcome == SUCCESS
-		report(SERVER).size() == 25
-		report(CLIENT).size() == 34
+		report(SERVER).size() == 26
+		report(CLIENT).size() == 35
 		report(CLIENT).containsAll(report(SERVER))
 		(report(CLIENT) - report(SERVER)).count { it.contains("-natives-") } == 4
 		report(CLIENT).contains(bridge.name)
@@ -84,7 +84,7 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 		server.task(":$SERVER").outcome == SUCCESS
 		missing.output.contains("fishLwjgl3Compatibility")
 		client.output.contains("linked with LWJGL 3.")
-		report(CLIENT).size() == 28
+		report(CLIENT).size() == 29
 	}
 
 	def "offline reuse needs neither installer nor vanilla client"() {
@@ -97,8 +97,8 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 		then:
 		!result.output.contains(":assembling MITE-196")
 		!vanilla.exists()
-		report(CLIENT).size() == 28
-		report(SERVER).size() == 19
+		report(CLIENT).size() == 29
+		report(SERVER).size() == 20
 		report(CLIENT).containsAll(report(SERVER))
 
 		cleanup:

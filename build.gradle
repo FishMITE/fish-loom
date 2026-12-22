@@ -353,6 +353,16 @@ tasks.register('verifyFishMappings', Test) {
 	mustRunAfter 'verifyFishRuntime'
 }
 
+tasks.register('verifyFishRemap', Test) {
+	configureFishIntegration(it)
+	description = 'Verify FishLoader and Mod remapping on both Yarn and MCP classpaths.'
+	include '**/FishRemapIntegrationTest.class'
+	systemProperty 'fish.test.ric', providers.gradleProperty('fishRicJar').map {
+		file(it).absolutePath
+	}.getOrElse('')
+	mustRunAfter 'verifyFishRuntime', 'verifyFishMappings'
+}
+
 // Workaround https://github.com/gradle/gradle/issues/25898
 tasks.withType(Test).configureEach {
 	jvmArgs = [

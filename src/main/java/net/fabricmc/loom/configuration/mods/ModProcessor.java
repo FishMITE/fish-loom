@@ -47,6 +47,8 @@ import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.attributes.Usage;
 import org.gradle.api.provider.Provider;
+import org.moddedmite.loom.FishLoomGradlePlugin;
+import org.moddedmite.loom.configuration.loader.FishLoaderRemapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -183,7 +185,17 @@ public class ModProcessor {
 			holder.apply(builder, productionNamespace.toString(), toM);
 		}
 
+		boolean fish = project.getPlugins().hasPlugin(FishLoomGradlePlugin.class);
+
+		if (fish) {
+			builder.withMappings(FishLoaderRemapper.aliases(mappingConfiguration.getMappingsService(project, serviceFactory).getMappingTree(), productionNamespace.toString(), toM));
+		}
+
 		final TinyRemapper remapper = builder.build();
+
+		if (fish) {
+			remapper.readClassPath(project.getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile().toPath());
+		}
 
 		remapper.readClassPath(extension.getMinecraftJars(productionNamespace).getFiles().stream().map(File::toPath).toArray(Path[]::new));
 

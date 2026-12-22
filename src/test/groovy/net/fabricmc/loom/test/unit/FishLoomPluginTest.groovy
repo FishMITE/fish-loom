@@ -68,6 +68,9 @@ class FishLoomPluginTest extends Specification {
 		loom.intermediateMappingsProvider instanceof MiteIntermediaryMappingsProvider
 		loom.runs.client.systemProperties.get()["fish.lwjgl3"] == "true"
 		loom.runs.secondClient.systemProperties.get()["fish.lwjgl3"] == "true"
+		loom.runs.client.systemProperties.get()["fish.runtimeNamespace"] == "named"
+		loom.runs.server.systemProperties.get()["fish.runtimeNamespace"] == "named"
+		loom.runs.server.systemProperties.get()["fabric.development"] == "true"
 		!loom.runs.server.systemProperties.get().containsKey("fish.lwjgl3")
 		fish.gameVersion.get().id() == "MITE-196"
 		fish.loaderVersion.get() == "4.0.0"
@@ -96,6 +99,9 @@ class FishLoomPluginTest extends Specification {
 		configs.runtimeClasspath.hierarchy.intersect(inputs) == [configs.fishRuntimeLibraries] as Set
 		configs.apiElements.hierarchy.intersect(inputs).empty
 		configs.runtimeElements.hierarchy.intersect(inputs).empty
+		!configs.apiElements.hierarchy.contains(configs.fishLoaderNamed)
+		!configs.runtimeElements.hierarchy.contains(configs.fishLoaderNamed)
+		configs.fishLoaderNamed.state == Configuration.State.UNRESOLVED
 	}
 
 	def "accept separate Yarn builds for the same MITE release"() {

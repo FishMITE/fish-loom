@@ -99,6 +99,43 @@ repositories {
 }
 ```
 
+### Developing against FishLoader and other Mods
+
+Fish Loom creates a private `fishLoaderNamed` copy after mapping the game.
+Loom's loader dependency classpath includes this copy for compilation and
+development runs. The original MCP JAR remains an input for remapping.
+Bundled dependencies, services, multi-release classes and resources are
+copied unchanged. The cache under `MITE-196/fish-loader/` uses the original
+loader, game, mappings and remapper version to distinguish local builds.
+
+Use `modImplementation`, `modApi`, `modCompileOnly` or `modRuntimeOnly` for
+MCP Mods. Use `implementation` for ordinary libraries. In Fish Loom projects
+the metadata lookup order is `fish.mod.json`, `fml.mod.json`, then
+`fabric.mod.json`. A dependency marked `Fabric-Mapping-Namespace: named`
+already uses development names. Build the production Mod with `remapJar`.
+
+For example, the development API returns a Yarn player type.
+
+```java
+import net.minecraft.entity.player.PlayerEntity;
+import net.xiaoyu233.fml.reload.event.HandleChatCommandEvent;
+
+class Example {
+    PlayerEntity player(HandleChatCommandEvent event) {
+        return event.getPlayer();
+    }
+}
+```
+
+The static helper `ModResourcePack.containsModResource(Identifier)` maps back
+to `ModResourcePack.contains(ResourceLocation)` in production. This keeps it
+distinct from the instance method Yarn calls `contains`.
+
+Use the updated local loader for the named launch protocol. The original
+4.0.0 release supports the API remapping tests but lacks this protocol.
+Fish-specific access widener and Mixin resource processing and a full game
+launch are still pending.
+
 ### Runtime libraries and offline preparation
 
 Fish Loom uses the versions in the loader descriptor and disables transitive
@@ -170,7 +207,7 @@ to check plugin registration, input validation and game setup without a game dow
 
 ### Mapping and runtime integration tests
 
-Run `:verifyFishMappings` and `:verifyFishRuntime` explicitly with JDK 25.
+Run `:verifyFishMappings`, `:verifyFishRuntime` and `:verifyFishRemap` explicitly with JDK 25.
 The regular `test` task skips these suites. With sibling checkouts, prepare a
 local FishLoader 4.0.0 publication including the `lwjgl3` classifier and publish
 the two Tiny v2 mapping JARs to the local test repository.
@@ -189,8 +226,8 @@ It edits temporary copies of the Maven inputs to exercise cache invalidation
 and error handling. See `build/reports/tests/verifyFishMappings/index.html`.
 
 ```sh
-./gradlew :verifyFishRuntime :verifyFishMappings
-./gradlew --offline :verifyFishRuntime :verifyFishMappings
+./gradlew :verifyFishRuntime :verifyFishMappings :verifyFishRemap
+./gradlew --offline :verifyFishRuntime :verifyFishMappings :verifyFishRemap
 ```
 
 The first run downloads the vanilla client, R196 installer, original Maven
@@ -204,6 +241,12 @@ native JARs for all six platforms and loads SDL3 on the host. It also checks
 the original loader fallback, offline reuse and recovery from a corrupted game
 JAR with Gradle's configuration cache enabled. See
 `build/reports/tests/verifyFishRuntime/index.html` for the results.
+
+The remapping suite builds a small API Mod, consumes its MCP JAR as a
+dependency, then runs both Mods on named and MCP classpaths. Pass
+`-PfishRicJar=/path/to/rustedironcore-1.6.2.1.jar` to also check the legacy
+`fml.mod.json` and the mapped return type of `IRepairableMaterial.getRepairItem()`.
+See `build/reports/tests/verifyFishRemap/index.html`.
 
 # Fabric Loom
 
