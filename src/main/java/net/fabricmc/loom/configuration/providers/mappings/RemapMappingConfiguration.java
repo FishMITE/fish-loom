@@ -40,6 +40,9 @@ import org.apache.tools.ant.util.StringUtils;
 import org.gradle.api.Project;
 import org.gradle.api.provider.Provider;
 import org.jspecify.annotations.Nullable;
+import org.moddedmite.loom.configuration.mappings.MiteMappingFingerprint;
+import org.moddedmite.loom.configuration.mappings.MiteMappings;
+import org.moddedmite.loom.configuration.minecraft.MiteMinecraftProvider;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.LoomGradlePlugin;
@@ -81,7 +84,8 @@ public final class RemapMappingConfiguration extends MappingConfiguration {
 		final Path inputJar = resolveInputJar(dependency, "mappings");
 		final String mappingsName = StringUtils.removeSuffix(dependency.getDependency().getGroup() + "." + dependency.getDependency().getName(), "-unmerged");
 		final TinyJarInfo jarInfo = readJarInfo(inputJar, dependency, minecraftProvider, "mappings");
-		final String mappingsIdentifier = createMappingsIdentifier(mappingsName, version, getMappingsClassifier(dependency, jarInfo.v2()), minecraftProvider.minecraftVersion());
+		final String suffix = minecraftProvider instanceof MiteMinecraftProvider ? MiteMappings.identifier(project, minecraftProvider.minecraftVersion(), inputJar) : "";
+		final String mappingsIdentifier = createMappingsIdentifier(mappingsName, version, getMappingsClassifier(dependency, jarInfo.v2()), minecraftProvider.minecraftVersion()) + suffix;
 		final Path workingDir = minecraftProvider.dir(mappingsIdentifier).toPath();
 		var mappingConfiguration = new RemapMappingConfiguration(mappingsIdentifier, workingDir, inputJar, serviceFactory);
 
@@ -109,14 +113,23 @@ public final class RemapMappingConfiguration extends MappingConfiguration {
 	protected void setupMappings(Project project, MinecraftProvider minecraftProvider, FileSystem inputJar) throws IOException {
 		extractSignatureFixes(inputJar);
 
-		if (Files.notExists(tinyMappings) || minecraftProvider.refreshDeps()) {
+		boolean mite = minecraftProvider instanceof MiteMinecraftProvider;
+		Path marker = tinyMappings.resolveSibling("mappings.sha256");
+		boolean repair = mite && (!Files.isRegularFile(marker) || !Files.isRegularFile(tinyMappings) || !Files.isRegularFile(tinyMappingsJar)
+				|| !Files.readString(marker, StandardCharsets.ISO_8859_1).equals(MiteMappingFingerprint.of(project, tinyMappings, tinyMappingsJar)));
+
+		if (Files.notExists(tinyMappings) || minecraftProvider.refreshDeps() || repair) {
 			TinyJarInfo.extractMappings(inputJar, baseTinyMappings);
 			storeMappings(project, minecraftProvider);
 		}
 
-		if (Files.notExists(tinyMappingsJar) || minecraftProvider.refreshDeps()) {
+		if (Files.notExists(tinyMappingsJar) || minecraftProvider.refreshDeps() || repair) {
 			Files.deleteIfExists(tinyMappingsJar);
 			ZipUtils.add(tinyMappingsJar, TinyJarInfo.MAPPINGS_PATH, Files.readAllBytes(tinyMappings));
+
+			if (mite) {
+				Files.writeString(marker, MiteMappingFingerprint.of(project, tinyMappings, tinyMappingsJar));
+			}
 		}
 	}
 

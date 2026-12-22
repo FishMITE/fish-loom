@@ -35,6 +35,8 @@ import org.gradle.jvm.toolchain.JavaLanguageVersion;
 import org.moddedmite.loom.api.FishLoomExtension;
 import org.moddedmite.loom.configuration.loader.FishLoaderProvider;
 import org.moddedmite.loom.configuration.loader.FishRuntimeLibraries;
+import org.moddedmite.loom.configuration.mappings.MiteIntermediaryMappingsProvider;
+import org.moddedmite.loom.configuration.mappings.MiteMappings;
 import org.moddedmite.loom.configuration.minecraft.MiteGameVersion;
 import org.moddedmite.loom.task.PrepareFishRuntimeTask;
 
@@ -42,6 +44,7 @@ import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.LoomRemapGradlePlugin;
 import net.fabricmc.loom.LoomRepositoryPlugin;
 import net.fabricmc.loom.api.mappings.layered.MappingsNamespace;
+import net.fabricmc.loom.configuration.DependencyInfo;
 import net.fabricmc.loom.configuration.LoomConfigurations;
 import net.fabricmc.loom.configuration.providers.minecraft.MinecraftJarConfiguration;
 import net.fabricmc.loom.util.Constants;
@@ -50,6 +53,7 @@ import net.fabricmc.loom.util.Constants;
 public class FishLoomGradlePlugin implements Plugin<Project> {
 	public static final String FISH_LOADER = "fishLoader";
 	public static final String INSTALLER = "miteInstaller";
+	public static final String INTERMEDIARY = "miteIntermediary";
 	public static final String RUNTIME_LIBRARIES = "fishRuntimeLibraries";
 	public static final String LEGACY_LIBRARIES = "fishLegacyLibraries";
 	public static final String LWJGL3 = "fishLwjgl3";
@@ -79,6 +83,23 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		var configurations = project.getConfigurations();
 		// The original loader and installer are inputs, never dependencies of the published mod.
 		configurations.register(FISH_LOADER, FishLoomGradlePlugin::configureInput);
+		var intermediary = configurations.register(INTERMEDIARY, config -> {
+			configureInput(config);
+			config.getDependencies().addLater(fish.getGameVersion().map(game -> project.getDependencies().create("org.moddedmite:intermediary:" + game.id() + ":v2")));
+		});
+		loom.setIntermediateMappingsProvider(MiteIntermediaryMappingsProvider.class, provider -> {
+			provider.getArchive().set(project.getLayout().file(intermediary.map(config -> {
+				String expected = "org.moddedmite:intermediary:" + fish.getGameVersion().get().id();
+				var dependency = DependencyInfo.create(project, config.getName());
+
+				if (!expected.equals(dependency.getDepString())) {
+					throw new InvalidUserDataException("Expected " + expected + ":v2");
+				}
+
+				return dependency.resolveFile().orElseThrow(() -> new InvalidUserDataException("Cannot resolve " + expected + ":v2"));
+			})));
+			provider.getArchive().disallowChanges();
+		});
 		configurations.register(INSTALLER, config -> {
 			configureInput(config);
 			config.defaultDependencies(deps -> {
@@ -94,7 +115,11 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 			repositories.maven(repo -> {
 				repo.setName("ModdedMITEFishLoader");
 				repo.setUrl("https://maven.limingzxc.top/repository/maven-public/");
-				repo.content(content -> content.includeModule("org.moddedmite", "FishLoader"));
+				repo.content(content -> {
+					content.includeModule("org.moddedmite", "FishLoader");
+					content.includeModule("org.moddedmite", "intermediary");
+					content.includeModule("org.moddedmite", "yarn");
+				});
 			});
 			var installers = repositories.maven(repo -> {
 				repo.setName("ModdedMITEInstallers");
@@ -150,6 +175,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 	/** Resolve the main loader before entering Loom's game cache lock. Client artifacts stay lazy. */
 	public static MiteGameVersion setup(Project project) {
 		var game = prepare(project);
+		MiteMappings.checkYarn(project.getConfigurations().getByName(Constants.Configurations.MAPPINGS), game.id());
 		var runtime = project.getExtensions().getByType(FishLoomExtension.class).getRuntime().get();
 		FishRuntimeLibraries.configure(project, runtime);
 		return game;

@@ -320,23 +320,37 @@ test {
 }
 
 // Real game files and the local FishLoader publication are only needed for this opt-in suite.
-tasks.register('verifyFishRuntime', Test) {
-	group = 'verification'
-	description = 'Test MITE-196 assembly, FishLoader 4.0.0 and offline client/server runtimes in Gradle TestKit.'
-	testClassesDirs = sourceSets.test.output.classesDirs
-	classpath = sourceSets.test.runtimeClasspath
-	useJUnitPlatform { includeTags 'fish-runtime' }
-	include '**/FishRuntimeIntegrationTest.class'
-	outputs.upToDateWhen { false }
-	outputs.doNotCacheIf('Uses a private Gradle dependency cache') { true }
-	systemProperty 'fish.test.home', layout.buildDirectory.dir('fish-runtime-test/gradle-home').get().asFile.absolutePath
-	systemProperty 'fish.test.offline', gradle.startParameter.offline
-	systemProperty 'fish.test.mappings', file(providers.gradleProperty('fishMappingsDir').getOrElse('../mite-mappings/build/libs')).absolutePath
-	systemProperty 'fish.test.loaderRepo', file(providers.gradleProperty('fishLoaderRepo').getOrElse('../FishModLoader/build/test-maven')).absolutePath
-	testLogging {
-		events 'passed', 'failed', 'skipped'
-		exceptionFormat = 'full'
+def configureFishIntegration = { Test task ->
+	task.with {
+		group = 'verification'
+		testClassesDirs = sourceSets.test.output.classesDirs
+		classpath = sourceSets.test.runtimeClasspath
+		useJUnitPlatform { includeTags 'fish-runtime' }
+		outputs.upToDateWhen { false }
+		outputs.doNotCacheIf('Uses a private Gradle dependency cache') { true }
+		systemProperty 'fish.test.home', layout.buildDirectory.dir('fish-runtime-test/gradle-home').get().asFile.absolutePath
+		systemProperty 'fish.test.offline', gradle.startParameter.offline
+		systemProperty 'fish.test.mappings', file(providers.gradleProperty('fishMappingsRepo').getOrElse('../mite-mappings/build/test-maven')).absolutePath
+		systemProperty 'fish.test.loaderRepo', file(providers.gradleProperty('fishLoaderRepo').getOrElse('../FishModLoader/build/test-maven')).absolutePath
+		testLogging {
+			events 'passed', 'failed', 'skipped'
+			exceptionFormat = 'full'
+		}
 	}
+}
+
+tasks.register('verifyFishRuntime', Test) {
+	configureFishIntegration(it)
+	description = 'Test MITE-196 assembly, FishLoader 4.0.0 and offline client/server runtimes in Gradle TestKit.'
+	include '**/FishRuntimeIntegrationTest.class'
+}
+
+tasks.register('verifyFishMappings', Test) {
+	configureFishIntegration(it)
+	description = 'Verify MITE mapping publication, MCP compatibility, Yarn package access and cache recovery.'
+	include '**/FishMappingsIntegrationTest.class'
+	systemProperty 'fish.test.reference', file(providers.gradleProperty('fishMcpJar').getOrElse('../FishModLoader/build/generated/mite/1.6.4-MITE.jar')).absolutePath
+	mustRunAfter 'verifyFishRuntime'
 }
 
 // Workaround https://github.com/gradle/gradle/issues/25898

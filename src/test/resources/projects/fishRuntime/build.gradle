@@ -7,11 +7,10 @@ repositories {
 		forRepository {
 			maven {
 				url = uri('mappings')
-				metadataSources { artifact() }
 			}
 		}
 		filter {
-			includeModule 'net.fabricmc', 'intermediary'
+			includeModule 'org.moddedmite', 'intermediary'
 			includeModule 'org.moddedmite', 'yarn'
 		}
 	}

@@ -53,6 +53,7 @@ class FishLoaderProviderTest extends Specification {
 		project.pluginManager.apply("fish-loom")
 		project.dependencies.add("minecraft", "org.moddedmite:minecraft:MITE-196")
 		project.dependencies.add("fishLoader", "org.moddedmite:FishLoader:4.0.0")
+		project.dependencies.add("mappings", "org.moddedmite:yarn:MITE-196+build.1:v2")
 		def repo = new File(home.canonicalFile, "repo")
 		project.repositories.ModdedMITEFishLoader.url = repo
 		project.repositories.MavenCentralLWJGL.url = repo

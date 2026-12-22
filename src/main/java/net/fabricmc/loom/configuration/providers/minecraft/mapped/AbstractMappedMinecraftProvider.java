@@ -38,6 +38,7 @@ import java.util.StringJoiner;
 import java.util.function.Function;
 
 import org.gradle.api.Project;
+import org.moddedmite.loom.configuration.minecraft.MiteMinecraftProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -306,6 +307,11 @@ public abstract class AbstractMappedMinecraftProvider<M extends MinecraftProvide
 		final boolean fixRecords = javaVersion != null && javaVersion.majorVersion() >= 16;
 
 		TinyRemapper remapper = TinyRemapperHelper.getTinyRemapper(getProject(), configContext.serviceFactory(), fromM, toM, fixRecords, (builder) -> {
+			if (minecraftProvider instanceof MiteMinecraftProvider && getTargetNamespace() == MappingsNamespace.NAMED) {
+				// Yarn splits MCP packages. Restore access for game references that now cross package boundaries.
+				builder.checkPackageAccess(true).fixPackageAccess(true);
+			}
+
 			if (remappedAnnotations != null) {
 				builder.extraPostApplyVisitor(new AnnotationsApplyVisitor(remappedAnnotations));
 			}

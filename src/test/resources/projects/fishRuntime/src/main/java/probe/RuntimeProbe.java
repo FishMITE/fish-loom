@@ -24,11 +24,20 @@
 
 package probe;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+
 import net.minecraft.client.MinecraftClient;
 
 public final class RuntimeProbe {
+	public static MinecraftClient getClient() {
+		return MinecraftClient.getInstance();
+	}
+
 	public static void main(String[] args) throws Exception {
 		ClassLoader loader = RuntimeProbe.class.getClassLoader();
+		Class<?> behavior = Class.forName("net.minecraft.block.dispenser.BoatDispenserBehavior", false, loader);
+		MethodHandles.publicLookup().findConstructor(behavior, MethodType.methodType(void.class));
 
 		if (loader.getResource("org/lwjgl/opengl/Display.class") != null
 				|| loader.getResource("net/java/games/input/Controller.class") != null

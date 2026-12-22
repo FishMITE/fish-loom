@@ -28,13 +28,8 @@ import java.nio.file.Files
 import java.util.jar.JarFile
 
 import org.apache.commons.io.FileUtils
-import org.gradle.testkit.runner.BuildResult
-import org.gradle.testkit.runner.GradleRunner
-import spock.lang.Shared
-import spock.lang.Specification
 import spock.lang.Stepwise
 import spock.lang.Tag
-import spock.lang.TempDir
 
 import net.fabricmc.loom.util.Checksum
 
@@ -43,44 +38,10 @@ import static org.gradle.testkit.runner.TaskOutcome.UP_TO_DATE
 
 @Tag("fish-runtime")
 @Stepwise
-class FishRuntimeIntegrationTest extends Specification {
+class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 	private static final String GAME_SHA256 = "93b5528d04e667dd6a172fd72d043a0e668c2e4777c31cce5140f0a016090459"
 	private static final String SERVER = "prepareFishServerRuntime"
 	private static final String CLIENT = "prepareFishClientRuntime"
-
-	@Shared @TempDir
-	File projectDir
-	@Shared
-	File home = new File(System.getProperty("fish.test.home"))
-	@Shared
-	File loaderRepo = new File(System.getProperty("fish.test.loaderRepo"))
-	@Shared
-	File bridge = new File(loaderRepo, "org/moddedmite/FishLoader/4.0.0/FishLoader-4.0.0-lwjgl3.jar")
-	@Shared
-	File cache = new File(home, "caches/fabric-loom")
-	@Shared
-	File game = new File(cache, "MITE-196/minecraft-mite.jar")
-	@Shared
-	File vanilla = new File(game.parentFile, "minecraft-client.jar")
-	@Shared
-	File saved = new File(home, "client-backup.jar")
-
-	def setupSpec() {
-		assert bridge.isFile(): "Publish FishLoader 4.0.0 with the lwjgl3 classifier to the test repository: $loaderRepo"
-		FileUtils.copyDirectory(new File("src/test/resources/projects/fishRuntime"), projectDir)
-		new File(projectDir, "settings.gradle").text = "rootProject.name = 'fish-runtime-test'"
-		// Until the MITE mappings provider lands, serve P0's intermediary under Loom's default coordinate.
-		stageMappings("net/fabricmc/intermediary/MITE-196", "intermediary-MITE-196-v2.jar")
-		stageMappings("org/moddedmite/yarn/MITE-196+build.1", "yarn-MITE-196+build.1-v2.jar")
-
-		// Keep the private download cache for --offline runs, but exercise assembly and both remaps every time.
-		assert cache.canonicalFile == new File(new File(".").canonicalFile, "build/fish-runtime-test/gradle-home/caches/fabric-loom")
-		restoreClient()
-		Files.deleteIfExists(game.toPath())
-		Files.deleteIfExists(new File(game.parentFile, "intermediary-v2.tiny").toPath())
-		FileUtils.deleteDirectory(new File(game.parentFile, "org.moddedmite.yarn.MITE_196.MITE-196+build.1-v2"))
-		FileUtils.deleteDirectory(new File(cache, "minecraftMaven"))
-	}
 
 	def "assemble R196 and compile a Yarn consumer with no client configuration resolved on the server"() {
 		when:
@@ -175,37 +136,6 @@ class FishRuntimeIntegrationTest extends Specification {
 		repaired.output.contains("Rebuilding invalid MITE-196")
 		Checksum.of(game).sha256().hex() == GAME_SHA256
 		new File(projectDir, "build/reports/fish-loom/${CLIENT}.sha256").text == baseline
-	}
-
-	private void restoreClient() {
-		if (saved.exists()) {
-			Files.move(saved.toPath(), vanilla.toPath())
-		}
-	}
-
-	private void stageMappings(String module, String name) {
-		def input = new File(System.getProperty("fish.test.mappings"), name)
-		assert input.isFile(): "Build mite-mappings first. Missing $input"
-		FileUtils.copyFile(input, new File(projectDir, "mappings/$module/$name"))
-	}
-
-	private GradleRunner runner(String... args) {
-		def options = [
-			"--gradle-user-home",
-			home.absolutePath,
-			"-PloaderRepo=" + loaderRepo.absolutePath,
-			"--stacktrace"
-		] + args.toList()
-
-		if (Boolean.getBoolean("fish.test.offline") && !options.contains("--offline")) {
-			options.add("--offline")
-		}
-
-		return GradleRunner.create().withProjectDir(projectDir).withPluginClasspath().withArguments(options)
-	}
-
-	private BuildResult runBuild(String... args) {
-		return runner(*args).build()
 	}
 
 	private Set<String> report(String task) {

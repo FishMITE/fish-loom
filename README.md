@@ -36,6 +36,36 @@ to the consuming project's `settings.gradle`. The `fishLoom.gameVersion` and
 `fishLoom.loaderVersion` providers read the declared versions without resolving
 the game or loader.
 
+### MITE mappings
+
+Declare a single Tiny v2 Yarn dependency for the selected game. For `MITE-196`,
+Fish Loom resolves `org.moddedmite:intermediary:MITE-196:v2` automatically.
+Yarn build numbers can change independently. Until the mappings are published
+remotely, prepare the local repository below and add it to the consuming project.
+
+```groovy
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = uri('../mite-mappings/build/test-maven') } }
+        filter {
+            includeModule 'org.moddedmite', 'intermediary'
+            includeModule 'org.moddedmite', 'yarn'
+        }
+    }
+}
+```
+
+Loom merges `official → intermediary` with `intermediary → named`. Fish Loom
+checks the game version, namespaces, class correspondence and shared member
+names against FishLoader's MCP mappings. The named game uses Tiny Remapper's
+package access repair for classes moved by Yarn. The official and MCP game
+JARs retain their original access flags.
+
+Both mapping artifacts contribute to the cache key. Replacing a local artifact
+at the same coordinate selects a fresh set of mapped JARs. Loom checks the
+merged Tiny file and its JAR on configuration cache reuse and can regenerate
+them offline while the original inputs remain available.
+
 ### FishLoader resolution
 
 `fishLoom.runtime.get()` returns the validated schema 1 descriptor. Loom checks
@@ -111,7 +141,7 @@ A valid game needs neither input again
 unless dependencies are refreshed. Offline builds still need cached version
 metadata and mappings. Rebuilding a damaged game offline requires both inputs.
 
-Fish Loom registers Maven repositories for the installer and loader. Projects
+Fish Loom registers Maven repositories for the installer, loader and mappings. Projects
 using Loom's settings-level repository management should add these repositories
 to `dependencyResolutionManagement.repositories` in `settings.gradle`.
 
@@ -123,7 +153,11 @@ maven {
 }
 maven {
     url = 'https://maven.limingzxc.top/repository/maven-public/'
-    content { includeModule 'org.moddedmite', 'FishLoader' }
+    content {
+        includeModule 'org.moddedmite', 'FishLoader'
+        includeModule 'org.moddedmite', 'intermediary'
+        includeModule 'org.moddedmite', 'yarn'
+    }
 }
 exclusiveContent {
     forRepository { mavenCentral { name = 'MavenCentralLWJGL' } }
@@ -134,26 +168,29 @@ exclusiveContent {
 Run `./gradlew :test --tests '*FishLoomPluginTest' --tests '*MiteGameVersionTest' --tests '*MiteMinecraftProviderTest' --tests '*FishLoaderProviderTest' --tests '*FishRuntimeLibrariesTest'`
 to check plugin registration, input validation and game setup without a game download.
 
-### Runtime integration tests
+### Mapping and runtime integration tests
 
-Run `:verifyFishRuntime` explicitly with JDK 25. The regular `test` task skips
-this suite. With sibling checkouts, prepare a local FishLoader 4.0.0 publication
-including the `lwjgl3` classifier and build the two Tiny v2 mapping JARs.
+Run `:verifyFishMappings` and `:verifyFishRuntime` explicitly with JDK 25.
+The regular `test` task skips these suites. With sibling checkouts, prepare a
+local FishLoader 4.0.0 publication including the `lwjgl3` classifier and publish
+the two Tiny v2 mapping JARs to the local test repository.
 
 ```sh
 (cd ../FishModLoader && sh gradlew -Dmaven.repo.local="$PWD/build/test-maven" publishToMavenLocal)
 # Use JDK 21 for the mite-mappings build.
-(cd ../mite-mappings && ./gradlew build)
+(cd ../mite-mappings && ./gradlew build publishAllPublicationsToTestRepository)
 ```
 
-Override the defaults with `-PfishLoaderRepo=/path/to/test-maven` and
-`-PfishMappingsDir=/path/to/build/libs` if needed. The TestKit project stages
-the MITE intermediary JAR under Loom's default `net.fabricmc` coordinate
-in a temporary repository until Fish Loom has its own mappings provider.
+Override the defaults with `-PfishLoaderRepo=/path/to/test-maven`,
+`-PfishMappingsRepo=/path/to/test-maven` and `-PfishMcpJar=/path/to/mcp.jar`
+if needed. The mapping suite compares class names, members, descriptors and
+access flags with `../FishModLoader/build/generated/mite/1.6.4-MITE.jar`.
+It edits temporary copies of the Maven inputs to exercise cache invalidation
+and error handling. See `build/reports/tests/verifyFishMappings/index.html`.
 
 ```sh
-./gradlew :verifyFishRuntime
-./gradlew --offline :verifyFishRuntime
+./gradlew :verifyFishRuntime :verifyFishMappings
+./gradlew --offline :verifyFishRuntime :verifyFishMappings
 ```
 
 The first run downloads the vanilla client, R196 installer, original Maven
@@ -161,7 +198,7 @@ release of FishLoader and runtime dependencies into a separate Gradle home
 under `build/fish-runtime-test/gradle-home`. Keep the local inputs and this
 cache for offline reruns. Running `clean` removes the cache.
 
-Each run assembles MITE-196, checks both remaps, compiles a Yarn consumer and
+The runtime suite assembles MITE-196, checks both remaps, compiles a Yarn consumer and
 probes the client and server classpaths without starting the game. It resolves
 native JARs for all six platforms and loads SDL3 on the host. It also checks
 the original loader fallback, offline reuse and recovery from a corrupted game

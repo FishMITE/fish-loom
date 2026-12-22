@@ -31,6 +31,8 @@ import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.testfixtures.ProjectBuilder
 import org.moddedmite.loom.FishLoomGradlePlugin
 import org.moddedmite.loom.api.FishLoomExtension
+import org.moddedmite.loom.configuration.mappings.MiteIntermediaryMappingsProvider
+import org.moddedmite.loom.configuration.mappings.MiteMappings
 import spock.lang.Specification
 
 import net.fabricmc.loom.configuration.providers.minecraft.MinecraftJarConfiguration
@@ -63,6 +65,7 @@ class FishLoomPluginTest extends Specification {
 		loom.minecraftJarConfiguration.get() == MinecraftJarConfiguration.MERGED
 		loom.productionNamespace.get() == "intermediary"
 		loom.useIntermediateMappings.get()
+		loom.intermediateMappingsProvider instanceof MiteIntermediaryMappingsProvider
 		loom.runs.client.systemProperties.get()["fish.lwjgl3"] == "true"
 		loom.runs.secondClient.systemProperties.get()["fish.lwjgl3"] == "true"
 		!loom.runs.server.systemProperties.get().containsKey("fish.lwjgl3")
@@ -76,6 +79,7 @@ class FishLoomPluginTest extends Specification {
 		def inputs = [
 			configs.fishLoader,
 			configs.miteInstaller,
+			configs.miteIntermediary,
 			configs.fishRuntimeLibraries,
 			configs.fishLegacyLibraries,
 			configs.fishLwjgl3,
@@ -92,6 +96,43 @@ class FishLoomPluginTest extends Specification {
 		configs.runtimeClasspath.hierarchy.intersect(inputs) == [configs.fishRuntimeLibraries] as Set
 		configs.apiElements.hierarchy.intersect(inputs).empty
 		configs.runtimeElements.hierarchy.intersect(inputs).empty
+	}
+
+	def "accept separate Yarn builds for the same MITE release"() {
+		given:
+		def project = ProjectBuilder.builder().build()
+		project.pluginManager.apply("fish-loom")
+		project.dependencies.add("mappings", "org.moddedmite:yarn:MITE-196+build.2:v2")
+
+		when:
+		MiteMappings.checkYarn(project.configurations.mappings, "MITE-196")
+
+		then:
+		project.configurations.mappings.state == Configuration.State.UNRESOLVED
+	}
+
+	def "reject invalid MITE Yarn dependency #notation before resolution"() {
+		given:
+		def project = ProjectBuilder.builder().build()
+		project.pluginManager.apply("fish-loom")
+		project.dependencies.add("mappings", notation)
+
+		when:
+		MiteMappings.checkYarn(project.configurations.mappings, "MITE-196")
+
+		then:
+		thrown(InvalidUserDataException)
+		project.configurations.mappings.state == Configuration.State.UNRESOLVED
+
+		where:
+		notation << [
+			"net.fabricmc:yarn:MITE-196+build.1:v2",
+			"org.moddedmite:yarn:MITE-197+build.1:v2",
+			"org.moddedmite:yarn:1.6.4-R196+build.1:v2",
+			"org.moddedmite:yarn:MITE-196+build.0:v2",
+			"org.moddedmite:yarn:MITE-196+build.1:v1",
+			"org.moddedmite:yarn:MITE-196+build.1"
+		]
 	}
 
 	def "legacy libraries can be enabled without adding client graphics to the shared runtime"() {
