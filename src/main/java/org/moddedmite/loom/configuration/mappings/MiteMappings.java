@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.gradle.api.InvalidUserDataException;
@@ -42,13 +43,18 @@ import org.gradle.api.artifacts.ExternalModuleDependency;
 import org.jspecify.annotations.Nullable;
 import org.moddedmite.loom.FishLoomGradlePlugin;
 import org.moddedmite.loom.api.FishLoomExtension;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.configuration.providers.mappings.tiny.TinyJarInfo;
+import net.fabricmc.loom.util.Constants;
 import net.fabricmc.loom.util.ZipUtils;
 import net.fabricmc.mappingio.format.tiny.Tiny2FileReader;
-import net.fabricmc.mappingio.tree.MappingTreeView;
+import net.fabricmc.mappingio.tree.MappingTree;
 import net.fabricmc.mappingio.tree.MappingTreeView.MemberMappingView;
+import net.fabricmc.mappingio.tree.MappingTreeView;
 import net.fabricmc.mappingio.tree.MemoryMappingTree;
 
 /** Validates the two mapping layers before Loom reuses or creates a merged mapping. */
@@ -84,10 +90,35 @@ public final class MiteMappings {
 			checkLayers(runtime, dev, mcp);
 
 			// Version the named package access policy as well as both local Maven inputs.
-			return "-fish1-" + MiteMappingFingerprint.of(project, intermediary, yarn).substring(0, 24);
+			return "-fish2-" + MiteMappingFingerprint.of(project, intermediary, yarn).substring(0, 24);
 		} catch (IOException e) {
 			throw new UncheckedIOException("Cannot read Tiny v2 mappings for " + game, e);
 		}
+	}
+
+	// EntityBoneLord calls this inherited protected method on a sibling skeleton.
+	// Tiny Remapper sees a subclass caller but the JVM also checks the receiver type.
+	public static void fixInheritedAccess(Path jar, MappingTree mappings) throws IOException {
+		int mcp = mappings.getNamespaceId("intermediary");
+		int named = mappings.getNamespaceId("named");
+		var owner = mappings.getClass("net/minecraft/EntityMob", mcp);
+		var method = owner == null ? null : owner.getMethod("canDespawn", "()Z", mcp);
+
+		if (method == null || method.getName(named) == null) {
+			throw new InvalidUserDataException("Missing MITE-196 mapping for net/minecraft/EntityMob.canDespawn()Z");
+		}
+
+		ZipUtils.AsmClassOperator fix = next -> new ClassVisitor(Constants.ASM_VERSION, next) {
+			@Override
+			public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+				if (name.equals(method.getName(named)) && descriptor.equals("()Z") && (access & Opcodes.ACC_PROTECTED) != 0) {
+					access = (access & ~Opcodes.ACC_PROTECTED) | Opcodes.ACC_PUBLIC;
+				}
+
+				return super.visitMethod(access, name, descriptor, signature, exceptions);
+			}
+		};
+		ZipUtils.transform(jar, Map.of(owner.getName(named) + ".class", fix));
 	}
 
 	private static MemoryMappingTree readLayer(Path jar, String game, String source, String target) throws IOException {

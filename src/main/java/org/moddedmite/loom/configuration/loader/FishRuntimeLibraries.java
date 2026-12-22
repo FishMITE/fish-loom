@@ -62,14 +62,11 @@ public final class FishRuntimeLibraries {
 		// Loom combines the standard client and server library configurations for merged games.
 		for (var run : LoomGradleExtension.get(project).getRuns()) {
 			if ("client".equalsIgnoreCase(run.getRuntimeEnvironment().getOrNull())) {
-				run.task(task -> {
-					task.classpath(lwjgl, natives);
-					task.jvmArgs("--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow");
+				run.task(task -> task.classpath(lwjgl, natives));
+				run.getJvmArguments().addAll("--enable-native-access=ALL-UNNAMED", "--sun-misc-unsafe-memory-access=allow");
 
-					if (platform.get().startsWith("macos")) {
-						task.jvmArgs("-XstartOnFirstThread", "-Djava.awt.headless=true");
-					}
-				});
+				run.getJvmArguments().addAll(platform.map(key -> key.startsWith("macos")
+						? List.of("-XstartOnFirstThread", "-Djava.awt.headless=true") : List.<String>of()));
 			}
 		}
 	}

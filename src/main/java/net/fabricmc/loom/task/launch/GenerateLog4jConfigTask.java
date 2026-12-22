@@ -32,19 +32,26 @@ import java.nio.file.Path;
 import javax.inject.Inject;
 
 import org.gradle.api.file.RegularFileProperty;
+import org.gradle.api.provider.Property;
+import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
+import org.moddedmite.loom.FishLoomGradlePlugin;
 
 import net.fabricmc.loom.task.AbstractLoomTask;
 
 @DisableCachingByDefault
 public abstract class GenerateLog4jConfigTask extends AbstractLoomTask {
+	@Input
+	protected abstract Property<String> getTemplate();
+
 	@OutputFile
 	public abstract RegularFileProperty getOutputFile();
 
 	@Inject
 	public GenerateLog4jConfigTask() {
+		getTemplate().set(getProject().getPlugins().hasPlugin(FishLoomGradlePlugin.class) ? "log4j2.fish.xml" : "log4j2.fabric.xml");
 		getOutputFile().set(getExtension().getFiles().getDefaultLog4jConfigFile());
 	}
 
@@ -52,7 +59,7 @@ public abstract class GenerateLog4jConfigTask extends AbstractLoomTask {
 	public void run() {
 		Path outputFile = getOutputFile().get().getAsFile().toPath();
 
-		try (InputStream is = GenerateLog4jConfigTask.class.getClassLoader().getResourceAsStream("log4j2.fabric.xml")) {
+		try (InputStream is = GenerateLog4jConfigTask.class.getClassLoader().getResourceAsStream(getTemplate().get())) {
 			Files.deleteIfExists(outputFile);
 			Files.copy(is, outputFile);
 		} catch (IOException e) {

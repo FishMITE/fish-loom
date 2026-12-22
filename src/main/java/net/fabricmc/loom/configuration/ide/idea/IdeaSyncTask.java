@@ -197,6 +197,10 @@ public abstract class IdeaSyncTask extends AbstractLoomTask {
 
 	@VisibleForTesting
 	public static String setClasspathModificationsInXml(String input, List<String> exclusions) throws Exception {
+		return setClasspathModificationsInXml(input, exclusions, List.of());
+	}
+
+	static String setClasspathModificationsInXml(String input, List<String> exclusions, List<String> additions) throws Exception {
 		final DocumentBuilderFactory documentBuilderFactory = DocumentBuilderFactory.newInstance();
 		final DocumentBuilder documentBuilder = documentBuilderFactory.newDocumentBuilder();
 		final Document document = documentBuilder.parse(new InputSource(new StringReader(input)));
@@ -222,6 +226,12 @@ public abstract class IdeaSyncTask extends AbstractLoomTask {
 			exclusion.setAttribute("path", exclusionPath);
 
 			classpathModifications.appendChild(exclusion);
+		}
+
+		for (String path : additions) {
+			final Element entry = document.createElement("entry");
+			entry.setAttribute("path", path);
+			classpathModifications.appendChild(entry);
 		}
 
 		configuration.appendChild(classpathModifications);

@@ -38,6 +38,7 @@ import java.util.StringJoiner;
 import java.util.function.Function;
 
 import org.gradle.api.Project;
+import org.moddedmite.loom.configuration.mappings.MiteMappings;
 import org.moddedmite.loom.configuration.minecraft.MiteMinecraftProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -333,6 +334,10 @@ public abstract class AbstractMappedMinecraftProvider<M extends MinecraftProvide
 			throw new RuntimeException("Failed to remap JAR " + remappedJars.inputJar() + " with mappings from " + mappingConfiguration.tinyMappings, e);
 		} finally {
 			remapper.finish();
+		}
+
+		if (minecraftProvider instanceof MiteMinecraftProvider && getTargetNamespace() == MappingsNamespace.NAMED) {
+			MiteMappings.fixInheritedAccess(remappedJars.outputJarPath(), mappingConfiguration.getMappingsService(getProject(), configContext.serviceFactory()).getMappingTree());
 		}
 
 		getMavenHelper(remappedJars.type()).savePom();

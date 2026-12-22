@@ -35,8 +35,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 
+import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.logging.configuration.ConsoleOutput;
@@ -50,6 +52,7 @@ import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
+import org.moddedmite.loom.FishLoomGradlePlugin;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.LoomGradlePlugin;
@@ -111,11 +114,31 @@ public abstract class GenerateDLIConfigTask extends AbstractLoomTask {
 	@Nested
 	protected abstract Property<ClasspathGroupService.Options> getClasspathGroupOptions();
 
+	@Input
+	@Optional
+	protected abstract Property<String> getLegacyAssets();
+
+	@Input
+	@Optional
+	protected abstract Property<String> getFishGame();
+
+	@InputFile
+	@Optional
+	@PathSensitive(PathSensitivity.NONE)
+	protected abstract RegularFileProperty getFishLoader();
+
 	public GenerateDLIConfigTask() {
+		if (getProject().getPlugins().hasPlugin(FishLoomGradlePlugin.class)) {
+			getLegacyAssets().set(getProject().getProviders().gradleProperty("legacyAssetsDir").map(path -> getProject().file(path).getAbsolutePath()));
+			getFishGame().set(getExtension().getMinecraftJars(MappingsNamespace.NAMED).getSingleFile().getAbsolutePath());
+			getFishLoader().fileValue(getProject().getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile());
+		}
+
 		getVersionInfoJson().set(LoomGradlePlugin.GSON.toJson(getExtension().getMinecraftProvider().getVersionInfo()));
 		getMinecraftVersion().set(getExtension().getMinecraftProvider().minecraftVersion());
 		getSplitSourceSets().set(getExtension().areEnvironmentSourceSetsSplit());
-		getANSISupportedIDE().set(ansiSupportedIde(getProject()));
+		// The Fish console uses a plain layout. Avoid tracking the entire root directory for .iws files.
+		getANSISupportedIDE().set(!getFishGame().isPresent() && ansiSupportedIde(getProject()));
 		getPlainConsole().set(getProject().getGradle().getStartParameter().getConsoleOutput() == ConsoleOutput.Plain);
 		getClasspathGroupOptions().set(ClasspathGroupService.create(getProject()));
 
@@ -147,12 +170,23 @@ public abstract class GenerateDLIConfigTask extends AbstractLoomTask {
 				.property("log4j.configurationFile", getLog4jConfigPaths().get())
 				.property("log4j2.formatMsgNoLookups", "true")
 				.property("fabric.defaultModDistributionNamespace", getProductionNamespace().get())
-				.property("fabric.defaultMixinRemapType", getDefaultMixinRemapType().get())
+				.property("fabric.defaultMixinRemapType", getDefaultMixinRemapType().get());
 
-				.argument("client", "--assetIndex")
-				.argument("client", versionInfo.assetIndex().fabricId(getMinecraftVersion().get()))
-				.argument("client", "--assetsDir")
-				.argument("client", assetsDirectory.getAbsolutePath());
+		if (getFishGame().isPresent()) {
+			try (var jar = new JarFile(getFishLoader().getAsFile().get())) {
+				if (jar.getEntry("net/xiaoyu233/fml/mapping/RuntimeNamespace.class") == null) {
+					throw new GradleException("Fish Loom named launch requires an updated FishLoader with RuntimeNamespace support. Use the local FishLoader publication.");
+				}
+			}
+
+			launchConfig.property("minecraft.path", getFishGame().get());
+		} else {
+			launchConfig.argument("client", "--assetIndex")
+					.argument("client", versionInfo.assetIndex().fabricId(getMinecraftVersion().get()));
+		}
+
+		launchConfig.argument("client", "--assetsDir")
+				.argument("client", getLegacyAssets().getOrElse(assetsDirectory.getAbsolutePath()));
 
 		if (getRemapClasspathFile().isPresent()) {
 			launchConfig.property("fabric.remapClasspathFile", getRemapClasspathFile().get().getAsFile().getAbsolutePath());

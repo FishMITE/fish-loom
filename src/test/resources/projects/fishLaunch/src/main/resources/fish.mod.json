@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "launch_test",
+  "version": "1.0.0",
+  "entrypoints": {
+    "preLaunch": ["probe.Lifecycle"],
+    "main": ["probe.Lifecycle"],
+    "server": ["probe.Lifecycle"],
+    "client": ["probe.Lifecycle"]
+  },
+  "mixins": ["launch.mixins.json"]
+}

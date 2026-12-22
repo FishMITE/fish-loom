@@ -363,23 +363,34 @@ tasks.register('verifyFishRemap', Test) {
 	mustRunAfter 'verifyFishRuntime', 'verifyFishMappings'
 }
 
-[
+def fishFeatures = [
 	'AccessWidener',
 	'Mixin',
-	'Metadata'
-].eachWithIndex { feature, index ->
+	'Metadata',
+	'Launch',
+	'Server',
+	'Assets',
+	'Client',
+	'Sources',
+	'Ide'
+]
+fishFeatures.eachWithIndex { feature, index ->
 	tasks.register("verifyFish${feature}", Test) {
 		configureFishIntegration(it)
 		description = "Verify Fish ${feature} processing on MITE-196."
 		include "**/Fish${feature}IntegrationTest.class"
-		if (feature == 'Mixin') {
+		if (feature == 'Mixin' || feature == 'Server' || feature == 'Client') {
 			systemProperty 'fish.test.ric', providers.gradleProperty('fishRicJar').map {
 				file(it).absolutePath
 			}.getOrElse('')
 		}
 		mustRunAfter 'verifyFishRuntime', 'verifyFishMappings', 'verifyFishRemap'
-		if (index> 0) mustRunAfter 'verifyFishAccessWidener'
-		if (index> 1) mustRunAfter 'verifyFishMixin'
+		fishFeatures.take(index).each { previous ->
+			mustRunAfter "verifyFish${previous}"
+		}
+		systemProperty 'fish.test.assets', providers.gradleProperty('fishAssetsDir').map {
+			file(it).absolutePath
+		}.getOrElse('')
 	}
 }
 

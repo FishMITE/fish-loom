@@ -40,6 +40,7 @@ import org.gradle.api.artifacts.ResolvedArtifact;
 import org.gradle.api.artifacts.ResolvedModuleVersion;
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier;
 import org.gradle.api.file.FileCollection;
+import org.moddedmite.loom.FishLoomGradlePlugin;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.api.RunConfiguration;
@@ -48,6 +49,21 @@ import net.fabricmc.loom.util.Constants;
 import net.fabricmc.loom.util.gradle.SourceSetHelper;
 
 public class RuntimeLibraries {
+	/** IDE Java launches bypass the extra classpath on the client JavaExec task. */
+	public static List<String> getAdditionalLibraryPaths(Project project, RunConfiguration run) {
+		if (!project.getPlugins().hasPlugin(FishLoomGradlePlugin.class) || !"client".equalsIgnoreCase(run.getRuntimeEnvironment().get())) {
+			return List.of();
+		}
+
+		var paths = new ArrayList<String>();
+
+		for (String name : List.of(FishLoomGradlePlugin.LWJGL3, FishLoomGradlePlugin.LWJGL3_NATIVES)) {
+			project.getConfigurations().getByName(name).forEach(file -> paths.add(file.getAbsolutePath()));
+		}
+
+		return paths;
+	}
+
 	public static List<String> getExcludedLibraryPaths(Project project, RunConfiguration runConfiguration) {
 		if (!runConfiguration.getRuntimeEnvironment().get().toLowerCase(Locale.ROOT).equals("server")) {
 			return Collections.emptyList();

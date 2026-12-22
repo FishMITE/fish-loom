@@ -56,6 +56,7 @@ import net.fabricmc.loom.LoomGradlePlugin;
 import net.fabricmc.loom.api.RunConfiguration;
 import net.fabricmc.loom.configuration.ide.DefaultRunConfigurationSettings;
 import net.fabricmc.loom.configuration.ide.RunConfigUtils;
+import net.fabricmc.loom.configuration.ide.RuntimeLibraries;
 import net.fabricmc.loom.util.Arguments;
 import net.fabricmc.loom.util.Constants;
 import net.fabricmc.loom.util.gradle.SyncTaskBuildService;
@@ -165,6 +166,7 @@ public abstract class GenVsCodeProjectTask extends AbstractLoomTask {
 			String args,
 			Map<String, Object> env,
 			@Nullable String projectName,
+			@Nullable List<String> classPaths,
 			String runDir) implements Serializable {
 		public static VsCodeConfiguration fromRunConfig(Project project, RunConfiguration config) {
 			String cwd = RunConfigUtils.formatRunDir(config, project, File::getAbsolutePath, "${workspaceFolder}/%s"::formatted);
@@ -181,8 +183,22 @@ public abstract class GenVsCodeProjectTask extends AbstractLoomTask {
 					Arguments.join(config.getProgramArguments().get()),
 					new HashMap<>(config.getEnvironmentVars().get()),
 					getProjectName(project),
-					cwd
+					clientClasspath(project, config),
+					config.getRunDirectory().getAsFile().get().getAbsolutePath()
 			);
+		}
+
+		private static @Nullable List<String> clientClasspath(Project project, RunConfiguration config) {
+			var paths = RuntimeLibraries.getAdditionalLibraryPaths(project, config);
+
+			if (paths.isEmpty()) {
+				return null;
+			}
+
+			var classpath = new ArrayList<String>();
+			classpath.add("$Auto");
+			classpath.addAll(paths);
+			return classpath;
 		}
 
 		// The Java debugger extension derives its own unique project name when the Gradle project name

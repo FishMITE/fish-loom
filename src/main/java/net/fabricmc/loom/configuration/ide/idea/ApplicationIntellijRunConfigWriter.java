@@ -36,6 +36,7 @@ import org.gradle.api.tasks.SourceSet;
 
 import net.fabricmc.loom.api.RunConfiguration;
 import net.fabricmc.loom.configuration.ide.RunConfigUtils;
+import net.fabricmc.loom.configuration.ide.RuntimeLibraries;
 import net.fabricmc.loom.util.Arguments;
 import net.fabricmc.loom.util.gradle.SourceSetHelper;
 import net.fabricmc.loom.util.gradle.SourceSetReference;
@@ -71,7 +72,7 @@ public final class ApplicationIntellijRunConfigWriter extends AbstractIntellijRu
 				.replaceAll("(?m)^[ \\t]+$", "");
 
 		try {
-			return IdeaSyncTask.setClasspathModificationsInXml(runConfigXml, excludedLibraryPaths);
+			return IdeaSyncTask.setClasspathModificationsInXml(runConfigXml, excludedLibraryPaths, RuntimeLibraries.getAdditionalLibraryPaths(project, run));
 		} catch (Exception e) {
 			throw new IOException("Failed to apply IntelliJ classpath modifications", e);
 		}

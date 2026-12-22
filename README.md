@@ -12,8 +12,9 @@ runtime names. The default Java toolchain is 25. Client runs require **LWJGL 3
 with SDL3**. The extra libraries option does not enable LWJGL 2.
 
 Fish Loom resolves the loader, reads its runtime descriptor and assembles the
-game automatically. Development builds still need local intermediary and Yarn
-mappings. Launching FishLoader in a Yarn development environment is still under development.
+game automatically. For Yarn development, use the updated local FishLoader publication and both
+mapping artifacts described below. The original public 4.0.0 release cannot
+launch in the named namespace.
 
 ```groovy
 plugins {
@@ -134,8 +135,8 @@ distinct from the instance method Yarn calls `contains`.
 
 Use the updated local loader for the named launch protocol. The original
 4.0.0 release supports the API remapping tests but lacks this protocol.
-The integration probes below run Knot and transform game classes without
-opening a window or starting a world.
+The lightweight remapping probes run Knot without starting a world. Separate
+opt-in launch tests run the actual client and server.
 
 ### Fish Mod resources
 
@@ -203,6 +204,55 @@ JARs and selected runtime libraries. They check that archives open and record
 SHA-256 digests in `build/reports/fish-loom/`. The reports are inventories of
 the local files. The tasks do not start the game or download game assets.
 Keep the same Gradle user home and any local Maven repository available.
+
+### Running and debugging MITE
+
+After setting up the local repositories above, run these tasks in the Mod project.
+
+```sh
+./gradlew genSources
+./gradlew runClient
+./gradlew runServer
+```
+
+The client uses a local development session in `run/`. The dedicated server
+uses `run-server/` and defaults to `nogui`. Both use the standard Loom dev
+launch injector with the side's entry point from the loader descriptor.
+Loom supplies the named game path and groups the main classes and resources
+unless you define your own `loom.mods`. Keep `fish.mod.json` in
+`src/main/resources`. To use another working directory or local username,
+configure the run before launching.
+
+```groovy
+loom {
+    runs {
+        client {
+            runDir 'dev/client'
+            programArgs '--username', 'TestPlayer'
+        }
+        server {
+            runDir 'dev/server'
+        }
+    }
+}
+```
+
+The first client run downloads the Mojang legacy assets and installs
+`MITE Resource Pack 1.6.4.zip` from the R196 installer. To prepare these
+before going offline, run `prepareFishAssets prepareFishResourcePack`
+in addition to `prepareFishClientRuntime`. An existing ZIP or unpacked pack
+is left in place. To reuse an existing 1.6.4 assets directory, set
+`legacyAssetsDir` in Gradle properties or pass
+`-PlegacyAssetsDir=/path/to/assets/virtual/legacy`. This directory must
+contain `sound/random/click.ogg`. Server runs skip all three client tasks.
+
+Import the Gradle project with JDK 25 in IntelliJ IDEA. The default
+**MITE Client** and **MITE Server** configurations delegate to Gradle.
+Run `ideaSyncTask` to regenerate them, `vscode` for VS Code, or
+`genEclipseRuns` for Eclipse. `genSources` uses Vineflower and
+`genSourcesWithCfr` selects CFR. Refresh the Gradle project after generating
+the sources JAR next to the named game JAR. The first invocation of each
+decompiler needs network access unless its dependencies are already cached.
 
 ### Game assembly
 
@@ -292,6 +342,24 @@ The resource suites check both widener formats, cache invalidation, Mixin
 injection in Knot, AP refmap conversion, interface injection and nesting.
 With `-PfishRicJar`, the Mixin suite also exercises RIC discovery in Knot.
 Reports are under `build/reports/tests/<task>/index.html`.
+
+### Launch integration tests
+
+Run from the Fish Loom checkout with the same local inputs. The client test
+opens a real SDL3 window and needs a graphical desktop. Both sides use
+temporary projects. The server binds to loopback on a dynamic port, saves a
+temporary world and stops after three ticks. The client visits the title
+screen, joins a new single-player world and requests a normal shutdown.
+
+```sh
+./gradlew :verifyFishLaunch :verifyFishAssets :verifyFishIde :verifyFishSources
+./gradlew :verifyFishServer :verifyFishClient
+```
+
+Pass `-PfishRicJar=/path/to/rustedironcore.jar` to load RustedIronCore in
+both launch tests. Pass `-PfishAssetsDir=/path/to/assets/virtual/legacy`
+to reuse local assets in the client test. After priming the cache, the
+same tasks support `--offline`. Reports are in `build/reports/tests/<task>/`.
 
 # Fabric Loom
 

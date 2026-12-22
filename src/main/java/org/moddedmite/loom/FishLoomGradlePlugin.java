@@ -33,6 +33,7 @@ import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.jvm.toolchain.JavaLanguageVersion;
 import org.moddedmite.loom.api.FishLoomExtension;
+import org.moddedmite.loom.configuration.launch.FishLaunchConfiguration;
 import org.moddedmite.loom.configuration.loader.FishLoaderProvider;
 import org.moddedmite.loom.configuration.loader.FishRuntimeLibraries;
 import org.moddedmite.loom.configuration.mappings.MiteIntermediaryMappingsProvider;
@@ -162,6 +163,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 			task.getLegacyAccessWidenerHeader().set(project.getExtensions().getByType(FishLoomExtension.class).getLegacyAccessWidenerHeader());
 		});
 
+		FishLaunchConfiguration.defaults(project, fish);
 		registerPrepareTask(project, true);
 		registerPrepareTask(project, false);
 	}
@@ -193,6 +195,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		MiteMappings.checkYarn(project.getConfigurations().getByName(Constants.Configurations.MAPPINGS), game.id());
 		var runtime = project.getExtensions().getByType(FishLoomExtension.class).getRuntime().get();
 		FishRuntimeLibraries.configure(project, runtime);
+		FishLaunchConfiguration.configure(project, runtime);
 		return game;
 	}
 

@@ -36,6 +36,7 @@ import java.util.List;
 
 import javax.inject.Inject;
 
+import groovy.xml.XmlUtil;
 import org.gradle.api.Project;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ListProperty;
@@ -51,6 +52,7 @@ import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.api.RunConfiguration;
 import net.fabricmc.loom.configuration.ide.DefaultRunConfigurationSettings;
 import net.fabricmc.loom.configuration.ide.RunConfigUtils;
+import net.fabricmc.loom.configuration.ide.RuntimeLibraries;
 import net.fabricmc.loom.configuration.ide.idea.IdeaSyncTask;
 import net.fabricmc.loom.util.Arguments;
 import net.fabricmc.loom.util.Constants;
@@ -124,7 +126,28 @@ public abstract class GenEclipseRunsTask extends AbstractLoomTask {
 		dummyConfig = dummyConfig.replace("%VM_ARGS%", Arguments.join(run.getJvmArguments().get()).replaceAll("\"", "&quot;"));
 		dummyConfig = dummyConfig.replace("%ECLIPSE_ENV_VARS%", RunConfigUtils.formatEnvVars(run, "<mapEntry key=\"%s\" value=\"%s\"/>"));
 
+		var libraries = RuntimeLibraries.getAdditionalLibraryPaths(project, run);
+
+		if (!libraries.isEmpty()) {
+			// JDT's default project entry keeps Eclipse-compiled Mod classes on the classpath.
+			var entries = new StringBuilder();
+			entries.append("<booleanAttribute key=\"org.eclipse.jdt.launching.DEFAULT_CLASSPATH\" value=\"false\"/>\n")
+					.append("<listAttribute key=\"org.eclipse.jdt.launching.CLASSPATH\">\n");
+			addClasspathEntry(entries, "<runtimeClasspathEntry id=\"org.eclipse.jdt.launching.classpathentry.defaultClasspath\"><memento project=\""
+					+ XmlUtil.escapeXml(eclipseProjectName) + "\"/></runtimeClasspathEntry>");
+
+			for (String path : libraries) {
+				addClasspathEntry(entries, "<runtimeClasspathEntry externalArchive=\"" + XmlUtil.escapeXml(path) + "\" path=\"3\" type=\"2\"/>");
+			}
+
+			dummyConfig = dummyConfig.replace("</launchConfiguration>", entries + "</listAttribute>\n</launchConfiguration>");
+		}
+
 		return dummyConfig;
+	}
+
+	private static void addClasspathEntry(StringBuilder entries, String xml) {
+		entries.append("<listEntry value=\"").append(XmlUtil.escapeXml(xml)).append("\"/>\n");
 	}
 
 	public interface EclipseRunConfig {

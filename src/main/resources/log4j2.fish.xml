@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Configuration>
+	<Appenders>
+		<Console name="Console" target="SYSTEM_OUT">
+			<PatternLayout pattern="[%d{HH:mm:ss}] [%t/%level] (%logger{1}) %msg%n"/>
+		</Console>
+		<File name="Latest" fileName="logs/latest.log" append="false">
+			<PatternLayout pattern="[%d{HH:mm:ss}] [%t/%level] (%logger{1}) %msg%n"/>
+		</File>
+	</Appenders>
+	<Loggers>
+		<Root level="${sys:fabric.log.level:-info}">
+			<AppenderRef ref="Console"/>
+			<AppenderRef ref="Latest"/>
+		</Root>
+	</Loggers>
+</Configuration>
