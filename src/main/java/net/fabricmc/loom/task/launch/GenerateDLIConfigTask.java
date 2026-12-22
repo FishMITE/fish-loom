@@ -129,7 +129,9 @@ public abstract class GenerateDLIConfigTask extends AbstractLoomTask {
 
 	public GenerateDLIConfigTask() {
 		if (getProject().getPlugins().hasPlugin(FishLoomGradlePlugin.class)) {
-			getLegacyAssets().set(getProject().getProviders().gradleProperty("legacyAssetsDir").map(path -> getProject().file(path).getAbsolutePath()));
+			var projectDirectory = getProject().getLayout().getProjectDirectory();
+			getLegacyAssets().set(getProject().getProviders().gradleProperty("legacyAssetsDir")
+					.map(path -> projectDirectory.dir(path).getAsFile().getAbsolutePath()));
 			getFishGame().set(getExtension().getMinecraftJars(MappingsNamespace.NAMED).getSingleFile().getAbsolutePath());
 			getFishLoader().fileValue(getProject().getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile());
 		}

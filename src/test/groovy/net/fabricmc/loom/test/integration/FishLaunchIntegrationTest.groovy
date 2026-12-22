@@ -45,6 +45,28 @@ class FishLaunchIntegrationTest extends FishLaunchSpec {
 		!config.contains("--assetIndex")
 	}
 
+	def "local assets resolve relative to the project on configuration cache reuse"() {
+		given:
+		def sound = new File(projectDir, "local assets/sound/random/click.ogg")
+		sound.parentFile.mkdirs()
+		sound.text = "local"
+		// The first sync creates .idea, which is itself a configuration input.
+		runBuild("ideaSyncTask", "-PlegacyAssetsDir=local assets")
+		def args = [
+			"ideaSyncTask",
+			"-PlegacyAssetsDir=local assets",
+			"--configuration-cache"
+		]
+
+		when:
+		runBuild(*args)
+		def result = runBuild(*args)
+
+		then:
+		result.output.contains("Reusing configuration cache")
+		new File(projectDir, ".gradle/loom-cache/launch.cfg").text.contains(new File(projectDir, "local assets").absolutePath)
+	}
+
 	def "original Maven loader cannot start a named game"() {
 		expect:
 		runner("configureLaunch", "-Poriginal").buildAndFail().output.contains("RuntimeNamespace support")
