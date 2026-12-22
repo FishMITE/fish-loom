@@ -52,6 +52,11 @@ public final class FishRuntimeLibraries {
 		configurations.named(FishLoomGradlePlugin.RUNTIME_LIBRARIES, config -> {
 			config.exclude(Map.of("group", "org.lwjgl"));
 			config.getDependencies().addAll(modules(project, runtime.libraries()));
+			// Older FishLoader descriptors omit FastUtil, which legacy mods expect at runtime.
+			if (runtime.libraries().stream().noneMatch(module -> module.startsWith("it.unimi.dsi:fastutil:"))
+					&& runtime.bundledLibraries().stream().noneMatch(module -> module.startsWith("it.unimi.dsi:fastutil:"))) {
+				config.getDependencies().addAll(modules(project, List.of("it.unimi.dsi:fastutil:8.5.12")));
+			}
 		});
 		configurations.named(FishLoomGradlePlugin.LEGACY_LIBRARIES, config ->
 				config.getDependencies().addAll(modules(project, runtime.legacyLibraries())));
@@ -61,9 +66,17 @@ public final class FishRuntimeLibraries {
 				config.getDependencies().addAllLater(platform.map(key -> modules(project, graphics.natives().get(key)))));
 
 		// Reuse the validated bridge and Java bindings without adding natives to compilation.
-		if (project.getExtensions().getByType(FishLoomExtension.class).getClientCompileLibraries().get()) {
+		var extension = project.getExtensions().getByType(FishLoomExtension.class);
+		boolean legacyCompile = extension.getLegacyLwjglCompile().get();
+
+		if (legacyCompile || extension.getClientCompileLibraries().get()) {
 			configurations.named("compileOnly", config -> {
-				config.getDependencies().add(project.getDependencies().create(project.files(lwjgl)));
+				if (legacyCompile) {
+					config.getDependencies().addAll(modules(project, List.of("org.lwjgl.lwjgl:lwjgl:2.9.3", "org.lwjgl.lwjgl:lwjgl_util:2.9.3")));
+				} else {
+					config.getDependencies().add(project.getDependencies().create(project.files(lwjgl)));
+				}
+
 				config.getDependencies().addAll(modules(project, runtime.libraries().stream()
 						.filter(coordinate -> coordinate.startsWith("com.paulscode:soundsystem:")).toList()));
 			});

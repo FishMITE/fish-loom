@@ -55,6 +55,7 @@ public abstract class FishLoomExtension {
 		runtime.finalizeValueOnRead();
 		getLegacyAccessWidenerHeader().convention(runtime.map(loader ->
 				loader.capabilities() == null || !loader.capabilities().intermediaryAccessWidener()));
+		getLegacyLwjglCompile().convention(false).finalizeValueOnRead();
 		getClientCompileLibraries().convention(loaderVersion.map(version -> !"4.0.0".equals(version))).finalizeValueOnRead();
 		getUseLegacyLibraries().convention(false).finalizeValueOnRead();
 	}
@@ -75,6 +76,9 @@ public abstract class FishLoomExtension {
 
 	/** Include the client Java APIs when compiling mods. The original 4.0.0 lacks the bridge. */
 	public abstract Property<Boolean> getClientCompileLibraries();
+
+	/** Compile old mod sources against LWJGL 2 without loading it at runtime. */
+	public abstract Property<Boolean> getLegacyLwjglCompile();
 
 	/** Extra compatibility libraries from runtime.json. The client always uses LWJGL 3. */
 	public abstract Property<Boolean> getUseLegacyLibraries();

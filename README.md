@@ -302,10 +302,14 @@ development dependencies to prevent duplicate loading.
 ### Runtime libraries and offline preparation
 
 Fish Loom uses the versions in the loader descriptor and disables transitive
-dependencies for each entry. The shared runtime includes the 12 base libraries
-of FishLoader 4.0.1. Set `fishLoom.useLegacyLibraries = true` to add the six
+dependencies for each entry. For older descriptors that omit FastUtil, Fish Loom
+adds it.unimi.dsi:fastutil:8.5.12 to both client and server runtimes. Set `fishLoom.useLegacyLibraries = true` to add the six
 optional compatibility libraries. Libraries bundled in the loader stay out of
 the external dependency list.
+
+For legacy mod sources, set `fishLoom.legacyLwjglCompile = true` to compile
+against LWJGL 2.9.3 and lwjgl_util. The client still runs on LWJGL 3 and needs
+a matching FishLoader and bridge with third-party mod transformation support.
 
 Gradle client runs also receive the compatibility JAR, LWJGL 3, SDL3, OpenGL,
 OpenAL and one set of natives for the Gradle JVM's OS and architecture. Windows,

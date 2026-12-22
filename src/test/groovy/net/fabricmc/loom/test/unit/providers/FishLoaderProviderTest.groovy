@@ -77,6 +77,7 @@ class FishLoaderProviderTest extends Specification {
 			metadataSources { artifact() }
 		}
 		def modules = metadata.libraries + metadata.legacyLibraries + metadata.lwjgl3.libraries + metadata.lwjgl3.natives.values().flatten() + [
+			"it.unimi.dsi:fastutil:8.5.12",
 			"org.moddedmite:intermediary:MITE-196:v2",
 			"org.moddedmite:yarn:MITE-196+build.1:v2"
 		]
@@ -111,6 +112,27 @@ class FishLoaderProviderTest extends Specification {
 		project.configurations.fishLwjgl3.state == Configuration.State.UNRESOLVED
 		project.configurations.fishLwjgl3.files.contains(bridge)
 		project.configurations.fishLwjgl3.files.size() == 5
+	}
+
+	def "legacy LWJGL remains compile only"() {
+		given:
+		project.fishLoom.legacyLwjglCompile.set(true)
+		writeLoader()
+
+		when:
+		FishLoomGradlePlugin.setup(project)
+		def configs = project.configurations
+
+		then:
+		configs.compileOnly.dependencies.findAll {
+			it.group == "org.lwjgl.lwjgl"
+		}.collect {
+			it.name
+		}.sort() == ["lwjgl", "lwjgl_util"]
+		!configs.runtimeClasspath.allDependencies.any {
+			it.group == "org.lwjgl.lwjgl"
+		}
+		configs.fishLwjgl3.state == Configuration.State.UNRESOLVED
 	}
 
 	def "client compile libraries expose the bridge and sound without natives or server graphics"() {
@@ -171,7 +193,7 @@ class FishLoaderProviderTest extends Specification {
 		messages(error).contains("Resolved org.moddedmite:FishLoader:4.0.1")
 	}
 
-	def "shared runtime uses only declared nontransitive libraries with legacy=#legacy"() {
+	def "shared runtime includes nontransitive FastUtil with legacy=#legacy"() {
 		given:
 		writeLoader()
 		project.fishLoom.useLegacyLibraries.set(legacy)
@@ -180,7 +202,9 @@ class FishLoaderProviderTest extends Specification {
 		FishLoomGradlePlugin.setup(project)
 		def configs = project.configurations
 		def libraries = configs.fishRuntimeLibraries
-		def expected = metadata.libraries + (legacy ? metadata.legacyLibraries : [])
+		def expected = metadata.libraries + [
+			"it.unimi.dsi:fastutil:8.5.12"
+		] + (legacy ? metadata.legacyLibraries : [])
 
 		then:
 		libraries.allDependencies.collect {
