@@ -160,7 +160,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		var configurations = project.getConfigurations();
 		var loom = LoomGradleExtension.get(project);
 		project.getTasks().register("prepareFish" + side + "Runtime", PrepareFishRuntimeTask.class, task -> {
-			task.setGroup("Fish Loom");
+			task.setGroup(Constants.TaskGroup.FISH);
 			task.setDescription("Prepare the FishLoader " + side + " runtime for offline development.");
 			task.getArtifacts().from(configurations.named(FISH_LOADER), configurations.named(FISH_LOADER_NAMED), configurations.named(RUNTIME_LIBRARIES),
 					configurations.named(Constants.Configurations.LOOM_DEVELOPMENT_DEPENDENCIES),

@@ -76,7 +76,7 @@ public final class SplitDecompileConfiguration extends DecompileConfiguration<Ma
 
 			project.getTasks().register("genSourcesWith" + decompilerName, task -> {
 				task.setDescription("Decompile minecraft using %s.".formatted(decompilerName));
-				task.setGroup(Constants.TaskGroup.FABRIC);
+				task.setGroup(Constants.TaskGroup.FISH);
 
 				task.dependsOn(commonTask);
 				task.dependsOn(clientOnlyTask);
@@ -85,7 +85,7 @@ public final class SplitDecompileConfiguration extends DecompileConfiguration<Ma
 
 		project.getTasks().register("genSources", task -> {
 			task.setDescription("Decompile minecraft using the default decompiler.");
-			task.setGroup(Constants.TaskGroup.FABRIC);
+			task.setGroup(Constants.TaskGroup.FISH);
 
 			task.dependsOn(commonDecompileTask);
 			task.dependsOn(clientOnlyDecompileTask);
@@ -101,13 +101,13 @@ public final class SplitDecompileConfiguration extends DecompileConfiguration<Ma
 				configureAction.execute(task);
 				task.dependsOn(project.getTasks().named("validateAccessWidener"));
 				task.setDescription("Decompile minecraft using %s.".formatted(decompilerName));
-				task.setGroup(Constants.TaskGroup.FABRIC);
+				task.setGroup(Constants.TaskGroup.FISH);
 			});
 		});
 
 		return project.getTasks().register("gen%sSources".formatted(name), task -> {
 			task.setDescription("Decompile minecraft (%s) using the default decompiler.".formatted(name));
-			task.setGroup(Constants.TaskGroup.FABRIC);
+			task.setGroup(Constants.TaskGroup.FISH);
 
 			task.dependsOn(project.getTasks().named("gen%sSourcesWith%s".formatted(name, DecompileConfiguration.DEFAULT_DECOMPILER)));
 		});

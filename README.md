@@ -148,7 +148,7 @@ game ID together with their matching mapping coordinates. Both formats share
 the same release number, with separate game caches. The release and Minecraft
 version in the loader descriptor must still match.
 
-Choose exactly one Tiny v2 dependency. Fish Loom 1.0.1 supports MCP source
+Choose exactly one Tiny v2 dependency. Fish Loom supports MCP source
 names directly. Replace the Yarn line in the example above with this line.
 
 ```groovy
@@ -345,9 +345,12 @@ loom {
 }
 ```
 
+In 1.0.1, run `./gradlew tasks --group fish` to list the unified tasks.
+Use `downloadAssets` in place of `prepareFishAssets` in existing scripts.
+
 The first client run downloads the Mojang legacy assets and installs
 `MITE Resource Pack 1.6.4.zip` from the MITE 196 installer. To prepare these
-before going offline, run `prepareFishAssets prepareFishResourcePack`
+before going offline, run `downloadAssets prepareFishResourcePack`
 in addition to `prepareFishClientRuntime`. An existing ZIP or unpacked pack
 is left in place. To reuse an existing 1.6.4 assets directory, set
 `legacyAssetsDir` in Gradle properties or pass

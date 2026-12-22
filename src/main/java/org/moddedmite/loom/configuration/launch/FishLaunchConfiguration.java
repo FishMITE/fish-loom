@@ -28,7 +28,6 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.List;
 
-import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.api.tasks.TaskProvider;
 import org.moddedmite.loom.FishLoomGradlePlugin;
@@ -38,7 +37,7 @@ import org.moddedmite.loom.task.PrepareFishResourcePackTask;
 
 import net.fabricmc.loom.LoomGradleExtension;
 import net.fabricmc.loom.api.RunConfiguration;
-import net.fabricmc.loom.task.DownloadAssetsTask;
+import net.fabricmc.loom.util.Constants;
 
 public final class FishLaunchConfiguration {
 	private FishLaunchConfiguration() {
@@ -70,23 +69,6 @@ public final class FishLaunchConfiguration {
 		}
 
 		var tasks = project.getTasks();
-		var assets = tasks.register("prepareFishAssets", task -> {
-			task.setGroup("Fish Loom");
-			task.dependsOn("downloadAssets");
-		});
-		tasks.named(name -> name.equals("configureClientLaunch")).configureEach(task -> task.dependsOn(assets));
-		var local = project.getProviders().gradleProperty("legacyAssetsDir").map(project::file);
-
-		if (local.isPresent()) {
-			var directory = local.get();
-			tasks.withType(DownloadAssetsTask.class).configureEach(task -> task.onlyIf("Using local legacy assets", ignored -> false));
-			assets.configure(task -> task.doLast(ignored -> {
-				if (!new File(directory, "sound/random/click.ogg").isFile()) {
-					throw new GradleException("Expected 1.6.4 sound/random/click.ogg under legacyAssetsDir: " + directory);
-				}
-			}));
-		}
-
 		var packs = new HashMap<File, TaskProvider<PrepareFishResourcePackTask>>();
 
 		for (var run : loom.getRuns()) {
@@ -95,7 +77,7 @@ public final class FishLaunchConfiguration {
 				var pack = packs.computeIfAbsent(dir, key -> {
 					String suffix = "client".equals(run.getName()) ? "" : "For" + Character.toUpperCase(run.getName().charAt(0)) + run.getName().substring(1);
 					return tasks.register("prepareFishResourcePack" + suffix, PrepareFishResourcePackTask.class, task -> {
-						task.setGroup("Fish Loom");
+						task.setGroup(Constants.TaskGroup.FISH);
 						task.getInstaller().from(project.getConfigurations().named(FishLoomGradlePlugin.INSTALLER));
 						task.getDirectory().fileValue(new File(key, "resourcepacks"));
 					});

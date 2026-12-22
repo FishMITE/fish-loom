@@ -106,7 +106,7 @@ public abstract class LoomTasks implements Runnable {
 			}
 
 			task.setDescription("Setup the required files to launch Minecraft");
-			task.setGroup(Constants.TaskGroup.FABRIC);
+			task.setGroup(Constants.TaskGroup.FISH);
 		});
 
 		TaskProvider<ValidateAccessWidenerTask> validateAccessWidener = getTasks().register("validateAccessWidener", ValidateAccessWidenerTask.class, t -> {
@@ -258,14 +258,14 @@ public abstract class LoomTasks implements Runnable {
 		final String executableExt = operatingSystem.isWindows() ? ".exe" : "";
 
 		var downloadRenderDoc = getTasks().register("downloadRenderDoc", DownloadTask.class, task -> {
-			task.setGroup(Constants.TaskGroup.FABRIC);
+			task.setGroup(Constants.TaskGroup.FISH);
 
 			task.getUrl().set(renderDocUrl);
 			task.getOutput().set(getProject().getLayout().getBuildDirectory().file(renderDocFilename));
 		});
 
 		var extractRenderDoc = getTasks().register("extractRenderDoc", Sync.class, task -> {
-			task.setGroup(Constants.TaskGroup.FABRIC);
+			task.setGroup(Constants.TaskGroup.FISH);
 
 			if (operatingSystem.isWindows()) {
 				task.from(getProject().zipTree(downloadRenderDoc.flatMap(DownloadTask::getOutput)));
@@ -297,7 +297,7 @@ public abstract class LoomTasks implements Runnable {
 
 	private static void registerClientSetupTasks(TaskContainer tasks, boolean extractNatives) {
 		tasks.register("downloadAssets", DownloadAssetsTask.class, t -> {
-			t.setDescription("Downloads required game assets for Minecraft.");
+			t.setDescription("Downloads game assets or checks the configured local legacy assets.");
 		});
 
 		if (extractNatives) {
@@ -315,7 +315,7 @@ public abstract class LoomTasks implements Runnable {
 			}
 
 			task.setDescription("Setup the required files to launch the Minecraft client");
-			task.setGroup(Constants.TaskGroup.FABRIC);
+			task.setGroup(Constants.TaskGroup.FISH);
 		});
 	}
 

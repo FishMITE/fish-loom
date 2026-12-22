@@ -125,7 +125,7 @@ public abstract class FabricApiTesting extends FabricApiAbstractSourceSet {
 
 			if (settings.getClearRunDirectory().get()) {
 				var deleteGameTestRunDir = tasks.register("deleteGameTestRunDir", Delete.class, task -> {
-					task.setGroup(Constants.TaskGroup.FABRIC);
+					task.setGroup(Constants.TaskGroup.FISH);
 					task.delete(clientGameTest.getRunDirectory());
 				});
 

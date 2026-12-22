@@ -31,22 +31,32 @@ class FishAssetsIntegrationTest extends FishLaunchSpec {
 	def "install once, keep local edits and reuse existing audio offline"() {
 		given:
 		def pack = new File(projectDir, "run/resourcepacks/MITE Resource Pack 1.6.4.zip")
+		def groups = runBuild("tasks", "--all").output
+		assert groups.contains("Fish tasks")
+		assert !groups.contains("Fabric tasks")
+		assert !groups.contains("Fish Loom tasks")
+		assert !groups.contains("prepareFishAssets")
 		def sound = new File(projectDir, "test assets/sound/random/click.ogg")
 		sound.parentFile.mkdirs()
 		sound.text = "local"
 
 		when:
-		// Assemble the previously absent game before recording configuration inputs.
-		runBuild("help")
-		runBuild("prepareFishResourcePack", "prepareFishAssets", "-PlegacyAssetsDir=test assets", "--configuration-cache")
+		runBuild("prepareFishResourcePack", "downloadAssets", "-PlegacyAssetsDir=test assets", "--configuration-cache")
 		def size = pack.length()
 		pack.text = "custom"
-		def result = runBuild("prepareFishResourcePack", "prepareFishAssets", "-PlegacyAssetsDir=test assets", "--configuration-cache")
+		def result = runBuild("prepareFishResourcePack", "downloadAssets", "-PlegacyAssetsDir=test assets", "--configuration-cache")
 
 		then:
 		size >= 10000
 		pack.text == "custom"
 		sound.text == "local"
 		result.output.contains("Reusing configuration cache")
+
+		when:
+		sound.delete()
+		def failure = runner("prepareFishResourcePack", "downloadAssets", "-PlegacyAssetsDir=test assets", "--configuration-cache").buildAndFail()
+
+		then:
+		failure.output.contains("Expected 1.6.4 sound/random/click.ogg")
 	}
 }

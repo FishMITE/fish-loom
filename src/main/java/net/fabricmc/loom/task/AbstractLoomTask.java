@@ -34,7 +34,7 @@ import net.fabricmc.loom.util.Constants;
 @DisableCachingByDefault
 public abstract class AbstractLoomTask extends DefaultTask {
 	public AbstractLoomTask() {
-		setGroup(Constants.TaskGroup.FABRIC);
+		setGroup(Constants.TaskGroup.FISH);
 	}
 
 	@Internal

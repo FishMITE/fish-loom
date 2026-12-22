@@ -32,14 +32,17 @@ import java.util.Set;
 
 import javax.inject.Inject;
 
+import org.gradle.api.GradleException;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.Nested;
+import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.internal.logging.progress.ProgressLoggerFactory;
 import org.gradle.work.DisableCachingByDefault;
+import org.moddedmite.loom.FishLoomGradlePlugin;
 
 import net.fabricmc.loom.LoomGradlePlugin;
 import net.fabricmc.loom.api.RunConfiguration;
@@ -53,6 +56,10 @@ import net.fabricmc.loom.util.gradle.ProgressGroup;
 
 @DisableCachingByDefault
 public abstract class DownloadAssetsTask extends AbstractLoomTask {
+	@Optional
+	@Input
+	protected abstract Property<String> getLegacyAssetsDir();
+
 	@Input
 	public abstract Property<String> getAssetsHash();
 
@@ -83,6 +90,16 @@ public abstract class DownloadAssetsTask extends AbstractLoomTask {
 	@Inject
 	public DownloadAssetsTask() {
 		configureForVersion(getExtension().getMinecraftProvider().getVersionInfo());
+
+		if (getProject().getPlugins().hasPlugin(FishLoomGradlePlugin.class)) {
+			var root = getProject().getLayout().getProjectDirectory();
+			getLegacyAssetsDir().set(getProject().getProviders().gradleProperty("legacyAssetsDir")
+					.map(path -> root.dir(path).getAsFile().getAbsolutePath()));
+
+			if (getLegacyAssetsDir().isPresent()) {
+				doNotTrackState("Check the external sound file on every local launch");
+			}
+		}
 
 		getDownloadThreads().convention(Math.min(Runtime.getRuntime().availableProcessors(), 10));
 
@@ -116,6 +133,14 @@ public abstract class DownloadAssetsTask extends AbstractLoomTask {
 
 	@TaskAction
 	public void downloadAssets() throws IOException {
+		if (getLegacyAssetsDir().isPresent()) {
+			if (!new File(getLegacyAssetsDir().get(), "sound/random/click.ogg").isFile()) {
+				throw new GradleException("Expected 1.6.4 sound/random/click.ogg under legacyAssetsDir: " + getLegacyAssetsDir().get());
+			}
+
+			return;
+		}
+
 		final AssetIndex assetIndex = getAssetIndex();
 
 		try (ProgressGroup progressGroup = new ProgressGroup("Download Assets", getProgressLoggerFactory());

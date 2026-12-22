@@ -78,7 +78,7 @@ public abstract class RemapTaskConfiguration implements Runnable {
 			// Basic task setup
 			task.dependsOn(jarTask);
 			task.setDescription("Remaps the built project jar to intermediary mappings.");
-			task.setGroup(Constants.TaskGroup.FABRIC);
+			task.setGroup(Constants.TaskGroup.FISH);
 
 			if (!GradleUtils.getBooleanProperty(getProject(), Constants.Properties.DISABLE_REMAPPED_VARIANTS)) {
 				getArtifacts().add(JavaPlugin.API_ELEMENTS_CONFIGURATION_NAME, task);
@@ -133,7 +133,7 @@ public abstract class RemapTaskConfiguration implements Runnable {
 
 		TaskProvider<RemapSourcesJarTask> remapSourcesTask = getTasks().register(REMAP_SOURCES_JAR_TASK_NAME, RemapSourcesJarTask.class, task -> {
 			task.setDescription("Remaps the default sources jar to intermediary mappings.");
-			task.setGroup(Constants.TaskGroup.FABRIC);
+			task.setGroup(Constants.TaskGroup.FISH);
 			task.getIncludesClientOnlyClasses().set(getProject().provider(extension::areEnvironmentSourceSetsSplit));
 		});
 

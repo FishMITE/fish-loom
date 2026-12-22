@@ -138,7 +138,7 @@ public abstract class AbstractRunTask extends JavaExec {
 
 	public AbstractRunTask(Function<Project, RunConfiguration> configProvider) {
 		super();
-		setGroup(Constants.TaskGroup.FABRIC);
+		setGroup(Constants.TaskGroup.FISH);
 		getMicrosoftAuthenticationEnabled().convention(false);
 		getOffline().convention(getProject().getGradle().getStartParameter().isOffline());
 		LoomGradleExtension extension = LoomGradleExtension.get(getProject());

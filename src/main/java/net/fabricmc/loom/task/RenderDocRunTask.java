@@ -60,7 +60,7 @@ public abstract class RenderDocRunTask extends RunGameTask {
 	@Inject
 	public RenderDocRunTask(RunConfiguration settings) {
 		super(settings);
-		setGroup(Constants.TaskGroup.FABRIC);
+		setGroup(Constants.TaskGroup.FISH);
 		dependsOn("configureClientLaunch");
 		getRenderDocArgs().addAll("capture", "--wait-for-exit");
 	}
