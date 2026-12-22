@@ -49,7 +49,7 @@ public final class FishRepositories {
 
 		// Mojang's mirror lacks some ARM64 native classifiers.
 		LoomRepositoryPlugin.forceLWJGLFromMavenCentral(project.getRepositories());
-		register(project, "ModdedMITEFishLoader", "fishLoaderRepo", PUBLIC, List.of("FishLoader"), false);
+		register(project, "ModdedMITEFishLoader", "fishLoaderRepo", PUBLIC, List.of("fishloader", "FishLoader"), false);
 		register(project, "ModdedMITEMappings", "fishMappingsRepo", PUBLIC, List.of("intermediary", "yarn"), false);
 		register(project, "ModdedMITEInstallers", "fishInstallerRepo", RELEASES, List.of("mite-installer"), true);
 	}

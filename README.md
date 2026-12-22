@@ -1,8 +1,10 @@
 # Fish Loom
 
-Fish Loom is under development for FishLoader and MITE. The first supported game ID is
-`MITE-196`. It selects the Minecraft `1.6.4` client and the `1.6.4-R196` installer.
-Intermediary uses `MITE-196` and Yarn uses `MITE-196+build.1` for its first mapping build.
+Fish Loom supports MITE `195` and `196` on Minecraft 1.6.4. Use the same release for
+Minecraft and intermediary, and append `+build.1` for the first Yarn build.
+195 requires a loader declaring 195 support and resolves `mite-installer:195@zip`.
+196 keeps the upstream `1.6.4-R196` installer. The default 195 run directories are
+`run-195` and `run-server-195` to keep worlds and resource packs separate.
 
 ## Plugin development
 
@@ -12,8 +14,7 @@ runtime names. The default Java toolchain is 25. Client runs require **LWJGL 3
 with SDL3**. The extra libraries option does not enable LWJGL 2.
 
 Fish Loom resolves the loader, reads its runtime descriptor and assembles the
-game automatically. For Yarn development, use the updated local FishLoader publication and both
-mapping artifacts described below. The original public 4.0.0 release cannot
+game automatically. Use FishLoader 4.0.1 for both development modes. The original public 4.0.0 release cannot
 launch in the named namespace.
 
 ```groovy
@@ -22,9 +23,9 @@ plugins {
 }
 
 dependencies {
-    minecraft 'org.moddedmite:minecraft:MITE-196'
-    mappings 'org.moddedmite:yarn:MITE-196+build.1:v2'
-    fishLoader 'org.moddedmite:FishLoader:4.0.1'
+    minecraft 'org.moddedmite:minecraft:196'
+    mappings 'org.moddedmite:yarn:196+build.1:v2'
+    fishloader 'org.moddedmite:fishloader:4.0.1'
 }
 ```
 
@@ -41,18 +42,18 @@ LWJGL 3 from Maven Central. A standard mod build only needs the three
 dependencies above. Declare a fixed FishLoader version without a classifier.
 The client automatically requests the same version's `:lwjgl3` artifact.
 
-Until the toolchain is published, prepare the [local repositories](#mapping-and-runtime-integration-tests)
+To override the published toolchain, prepare the [local repositories](#mapping-and-runtime-integration-tests)
 and set these properties in the mod's `gradle.properties`.
 
 ```properties
-fishLoaderRepo=../FishModLoader/build/test-maven
+fishLoaderRepo=../FishModLoader/build/test-maven-lowercase
 fishMappingsRepo=../mite-mappings/build/test-maven
 ```
 
 Each property accepts a directory relative to the consuming project, an
 absolute path, a file URI or an HTTPS Maven URL. Use `-P` for a one-off override.
 `fishLoaderRepo` supplies the main and client JARs together. `fishMappingsRepo`
-supplies both intermediary and Yarn. The optional `fishInstallerRepo` selects
+supplies intermediary and, in Yarn mode, Yarn. The optional `fishInstallerRepo` selects
 a Maven repository containing the installer ZIP. Overrides are exclusive to
 their modules, so missing artifacts fail the build. Remove a property to use
 the default source again. Plugin resolution in `settings.gradle` is separate.
@@ -63,8 +64,8 @@ repositories in settings, as shown below.
 
 ### Test the published plugin locally
 
-Fish Loom uses its own Maven version (`org.moddedmite:fish-loom:1.0.0`).
-The plugin marker is `fish-loom:fish-loom.gradle.plugin:1.0.0`. The upstream
+Fish Loom uses its own Maven version (`org.moddedmite:fish-loom:1.0.1`).
+The plugin marker is `fish-loom:fish-loom.gradle.plugin:1.0.1`. The upstream
 Fabric Loom version stays separate so that the static Mixin compatibility
 check still accepts mods built with the previous `1.20.local` fork.
 
@@ -88,17 +89,17 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
     }
-    plugins { id 'fish-loom' version '1.0.0' }
+    plugins { id 'fish-loom' version '1.0.1' }
 }
 ```
 
 Run `./gradlew verifyFishPublication` with the same Loader and mappings inputs
 as the runtime tests. A separate Gradle project resolves the staged marker
-without a composite build or TestKit plugin injection. It assembles MITE-196,
+without a composite build or TestKit plugin injection. It assembles MITE 196,
 compiles a Yarn consumer, probes both classpaths, remaps the mod and repeats
 the build offline.
 
-### Publish the MITE-196 toolchain
+### Publish the MITE 196 toolchain
 
 Run the [Fish Loom release workflow](.github/workflows/release.yml) on a
 branch to build, test and rehearse a local deployment. Remote publication is
@@ -110,9 +111,9 @@ and disable release overwrites on the repository server.
 
 | Order | Repository | Tag | Verification |
 | --- | --- | --- | --- |
-| 1 | [mite-mappings](https://github.com/FishMITE/mite-mappings) | `MITE-196+build.1` | Intermediary and Yarn v2 POMs and JARs |
+| 1 | [mite-mappings](https://github.com/FishMITE/mite-mappings) | `196+build.1` | Intermediary and Yarn v2 POMs and JARs |
 | 2 | [FishLoader](https://github.com/FishMITE/FishLoader) | `v4.0.1` | Main and LWJGL 3 JARs, both sources and POM |
-| 3 | Fish Loom | `v1.0.0` | Implementation, sources, POM, Gradle metadata and plugin marker |
+| 3 | Fish Loom | `v1.0.1` | Implementation, sources, POM, Gradle metadata and plugin marker |
 | 4 | [fish-example-mod](https://github.com/FishMITE/fish-example-mod) | Main branch | Build with public Maven defaults, then verify a clean offline rebuild |
 
 Use the manual workflow in each of the first three repositories. Wait for the
@@ -131,21 +132,39 @@ run the following commands with JDK 25.
 
 ```sh
 repo="$PWD/build/rehearsal"
-(cd ../mite-mappings && python3 -B .github/scripts/publish.py MITE-196+build.1 --local-repository "$repo")
+(cd ../mite-mappings && python3 -B .github/scripts/publish.py 196+build.1 --local-repository "$repo")
 (cd ../FishModLoader && python3 -B .github/scripts/publish.py 4.0.1 --local-repository "$repo")
 ./gradlew stageFishPublication
-python3 -B .github/scripts/test_publication.py 1.0.0
-python3 -B .github/scripts/publish.py 1.0.0 --local-repository "$repo"
+python3 -B .github/scripts/test_publication.py 1.0.1
+python3 -B .github/scripts/publish.py 1.0.1 --local-repository "$repo"
 ./gradlew verifyFishPublication -PfishPluginRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo"
-(cd ../fish-example-mod && ./gradlew build verifyExampleRuntime -PfishLoomRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo")
+(cd ../fish-example-mod && ./gradlew build verifyExampleRuntime -Ploom_version=1.0.1 -PfishLoomRepo="$repo" -PfishLoaderRepo="$repo" -PfishMappingsRepo="$repo")
 ```
 
 ### MITE mappings
 
-Declare a single Tiny v2 Yarn dependency for the selected game. For `MITE-196`,
-Fish Loom resolves `org.moddedmite:intermediary:MITE-196:v2` automatically.
-Yarn build numbers can change independently. Fish Loom checks the declared
-versions and resolves both v2 artifacts before downloading or assembling the game.
+Use `196` for new projects. Existing `MITE-196` projects can retain the old
+game ID together with their matching mapping coordinates. Both formats share
+the same release number, with separate game caches. The release and Minecraft
+version in the loader descriptor must still match.
+
+Choose exactly one Tiny v2 dependency. Fish Loom 1.0.1 supports MCP source
+names directly. Replace the Yarn line in the example above with this line.
+
+```groovy
+mappings 'org.moddedmite:intermediary:196:v2'
+```
+
+In MCP mode, use `net.minecraft.Minecraft.getMinecraft()` in Java and the
+corresponding MCP names in Mixins and access wideners. Keep the access widener
+header `accessWidener v2 named`. Loom fills the development namespace with
+intermediary names without resolving Yarn. Run `./gradlew genSources`
+separately after changing mappings and refresh your IDE. Changing the dependency
+does not rewrite existing source files. Both modes produce intermediary Mod JARs.
+
+For Yarn development, keep `org.moddedmite:yarn:196+build.1:v2` and use
+`net.minecraft.client.MinecraftClient.getInstance()`. Fish Loom resolves
+intermediary automatically. Yarn build numbers can change independently.
 
 Loom merges `official → intermediary` with `intermediary → named`. Fish Loom
 checks the game version, namespaces, class correspondence and shared member
@@ -153,12 +172,19 @@ names against FishLoader's MCP mappings. The named game uses Tiny Remapper's
 package access repair for classes moved by Yarn. The official and MCP game
 JARs retain their original access flags.
 
-Both mapping artifacts contribute to the cache key. Replacing a local artifact
+Each mode has a separate cache key based on its mapping inputs. Replacing a local artifact
 at the same coordinate selects a fresh set of mapped JARs. Loom checks the
 merged Tiny file and its JAR on configuration cache reuse and can regenerate
 them offline while the original inputs remain available.
 
 ### FishLoader resolution
+
+Use `fishloader 'org.moddedmite:fishloader:4.0.1'` with the local lowercase build.
+The original public release still uses `fishLoader 'org.moddedmite:FishLoader:4.0.1'`.
+Both configuration names are supported. Declare the loader once. For custom
+tasks, read `configurations.fishloader` to include either declaration. The module
+name must match the Maven publication, including the case of the client bridge.
+Keep both publications in separate directories on case-insensitive filesystems.
 
 `fishLoom.runtime.get()` returns the validated schema 1 descriptor. Loom checks
 the loader version, Java toolchain, game, entry points, MCP mapping and access
@@ -185,7 +211,7 @@ Loom's loader dependency classpath includes this copy for compilation and
 development runs. The original MCP JAR remains an input for remapping.
 The loader's own Mixin classes and access widener use Yarn in this copy.
 Bundled dependencies, services, multi-release classes and other resources
-are copied unchanged. The cache under `MITE-196/fish-loader/` uses the original
+are copied unchanged. The cache under `196/fish-loader/` uses the original
 loader, game, mappings and remapper version to distinguish local builds.
 
 Use `modImplementation`, `modApi`, `modCompileOnly` or `modRuntimeOnly` for
@@ -320,7 +346,7 @@ loom {
 ```
 
 The first client run downloads the Mojang legacy assets and installs
-`MITE Resource Pack 1.6.4.zip` from the R196 installer. To prepare these
+`MITE Resource Pack 1.6.4.zip` from the MITE 196 installer. To prepare these
 before going offline, run `prepareFishAssets prepareFishResourcePack`
 in addition to `prepareFishClientRuntime`. An existing ZIP or unpacked pack
 is left in place. To reuse an existing 1.6.4 assets directory, set
@@ -338,14 +364,19 @@ decompiler needs network access unless its dependencies are already cached.
 
 ### Game assembly
 
-The `minecraft` declaration selects the game version. For `MITE-196`, Loom
+The public installer still uses `1.6.4-R196`. To use numeric coordinates locally,
+run `sh gradlew stageMiteInstaller` in FishLoader and pass
+`-PfishInstallerRepo=../FishModLoader/build/installer-maven`. This copies the
+verified original ZIP unchanged.
+
+The `minecraft` declaration selects the game version. For `196` with a local installer override, Loom
 reads Mojang's 1.6.4 metadata and downloads only the vanilla client. It resolves
-`org.moddedmite:mite-installer:1.6.4-R196@zip` through `miteInstaller` and
+`org.moddedmite:mite-installer:196@zip` through `miteInstaller` and
 calls the bundled offline patcher. The result contains both client and server
 classes in the official namespace. Fish Loom skips the vanilla library list,
 including LWJGL 2 and its natives.
 
-The cache entry is `$GRADLE_USER_HOME/caches/fabric-loom/MITE-196/minecraft-mite.jar`.
+The cache entry is `$GRADLE_USER_HOME/caches/fabric-loom/196/minecraft-mite.jar`.
 Loom verifies its SHA-256 even when reusing Gradle's configuration cache.
 A valid game needs neither input again
 unless dependencies are refreshed. Offline builds still need cached version
@@ -364,6 +395,7 @@ maven {
 maven {
     url = 'https://maven.limingzxc.top/repository/maven-public/'
     content {
+        includeModule 'org.moddedmite', 'fishloader'
         includeModule 'org.moddedmite', 'FishLoader'
         includeModule 'org.moddedmite', 'intermediary'
         includeModule 'org.moddedmite', 'yarn'
@@ -386,12 +418,12 @@ local FishLoader 4.0.1 publication including the `lwjgl3` classifier and publish
 the two Tiny v2 mapping JARs to the local test repository.
 
 ```sh
-(cd ../FishModLoader && sh gradlew -Dmaven.repo.local="$PWD/build/test-maven" publishToMavenLocal)
+(cd ../FishModLoader && sh gradlew -Dmaven.repo.local="$PWD/build/test-maven-lowercase" publishToMavenLocal)
 # Use JDK 21 for the mite-mappings build.
 (cd ../mite-mappings && ./gradlew build publishAllPublicationsToTestRepository)
 ```
 
-Override the defaults with `-PfishLoaderRepo=/path/to/test-maven`,
+Override the defaults with `-PfishLoaderRepo=/path/to/test-maven-lowercase`,
 `-PfishMappingsRepo=/path/to/test-maven` and `-PfishMcpJar=/path/to/mcp.jar`
 if needed. The mapping suite compares class names, members, descriptors and
 access flags with `../FishModLoader/build/generated/mite/1.6.4-MITE.jar`.
@@ -404,12 +436,12 @@ and error handling. See `build/reports/tests/verifyFishMappings/index.html`.
 ./gradlew --offline :verifyFishAccessWidener :verifyFishMixin :verifyFishMetadata
 ```
 
-The first run downloads the vanilla client, R196 installer, original Maven
+The first run downloads the vanilla client, MITE 196 installer, original Maven
 release of FishLoader and runtime dependencies into a separate Gradle home
 under `build/fish-runtime-test/gradle-home`. Keep the local inputs and this
 cache for offline reruns. Running `clean` removes the cache.
 
-The runtime suite assembles MITE-196, checks both remaps, compiles a Yarn consumer and
+The runtime suite assembles MITE 196, checks both remaps, compiles a Yarn consumer and
 probes the client and server classpaths without starting the game. It resolves
 native JARs for all six platforms and loads SDL3 on the host. It also checks
 the original loader fallback, offline reuse and recovery from a corrupted game

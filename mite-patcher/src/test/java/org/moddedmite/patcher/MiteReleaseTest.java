@@ -13,8 +13,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@Tag("r196")
-class R196Test {
+@Tag("mite-release")
+class MiteReleaseTest {
+	private final int release = Integer.getInteger("release", 196);
+
 	@TempDir
 	Path directory;
 
@@ -29,7 +31,7 @@ class R196Test {
 		var client = fixture("vanillaJar");
 		var installer = fixture("installerZip");
 		var output = directory.resolve("cache/mite.jar");
-		var result = MitePatcher.patch(client, installer, output);
+		var result = MitePatcher.patch(client, installer, output, release);
 		assertEquals(880, result.replaced());
 		assertEquals(306, result.added());
 		assertEquals(682, result.retained());
@@ -39,10 +41,11 @@ class R196Test {
 			assertEquals(1868, jar.stream().filter(e -> e.getName().endsWith(".class")).count());
 		}
 
-		assertEquals(result, MitePatcher.patch(client, installer, output));
+		assertEquals(result, MitePatcher.patch(client, installer, output, release));
 		assertEquals(-1, Files.mismatch(fixture("referenceJar"), output));
+		assertThrows(IOException.class, () -> MitePatcher.verify(output, release == 195 ? 196 : 195));
 		corrupt(output, output);
-		assertThrows(IOException.class, () -> MitePatcher.verify(output));
+		assertThrows(IOException.class, () -> MitePatcher.verify(output, release));
 	}
 
 	@Test
@@ -52,10 +55,10 @@ class R196Test {
 		var output = Files.writeString(directory.resolve("cache.jar"), "keep");
 		var changed = directory.resolve("bad.zip");
 		corrupt(installer, changed);
-		assertTrue(assertThrows(IOException.class, () -> MitePatcher.patch(client, changed, output))
+		assertTrue(assertThrows(IOException.class, () -> MitePatcher.patch(client, changed, output, release))
 				.getMessage().contains("SHA-256"));
 		corrupt(client, changed);
-		assertTrue(assertThrows(IOException.class, () -> MitePatcher.patch(changed, installer, output))
+		assertTrue(assertThrows(IOException.class, () -> MitePatcher.patch(changed, installer, output, release))
 				.getMessage().contains("SHA-256"));
 		assertEquals("keep", Files.readString(output));
 	}
@@ -66,7 +69,7 @@ class R196Test {
 		Files.writeString(target.resolve("data"), "keep");
 		var client = fixture("vanillaJar");
 		var installer = fixture("installerZip");
-		assertThrows(IOException.class, () -> MitePatcher.patch(client, installer, target));
+		assertThrows(IOException.class, () -> MitePatcher.patch(client, installer, target, release));
 		try (var paths = Files.list(directory)) {
 			assertEquals(1, paths.count());
 		}

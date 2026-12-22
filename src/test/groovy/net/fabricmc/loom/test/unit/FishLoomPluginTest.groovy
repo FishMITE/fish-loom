@@ -44,9 +44,9 @@ class FishLoomPluginTest extends Specification {
 
 		when:
 		project.pluginManager.apply("fish-loom")
-		project.dependencies.add("minecraft", "org.moddedmite:minecraft:MITE-196")
+		project.dependencies.add("minecraft", "org.moddedmite:minecraft:196")
 		project.dependencies.add("fishLoader", "org.moddedmite:FishLoader:4.0.0")
-		project.dependencies.add("mappings", "org.moddedmite:yarn:MITE-196+build.1:v2")
+		project.dependencies.add("mappings", "org.moddedmite:yarn:196+build.1:v2")
 		def fish = project.extensions.getByType(FishLoomExtension)
 		def loom = project.extensions.getByName("loom")
 		loom.runs.create("secondClient") { client() }
@@ -75,7 +75,7 @@ class FishLoomPluginTest extends Specification {
 		loom.runs.server.systemProperties.get()["fish.runtimeNamespace"] == "named"
 		loom.runs.server.systemProperties.get()["fabric.development"] == "true"
 		!loom.runs.server.systemProperties.get().containsKey("fish.lwjgl3")
-		fish.gameVersion.get().id() == "MITE-196"
+		fish.gameVersion.get().id() == "196"
 		fish.loaderVersion.get() == "4.0.0"
 		!fish.useLegacyLibraries.get()
 		project.configurations.mappings.dependencies.first().artifacts.first().classifier == "v2"
@@ -107,27 +107,33 @@ class FishLoomPluginTest extends Specification {
 		configs.fishLoaderNamed.state == Configuration.State.UNRESOLVED
 	}
 
-	def "accept separate Yarn builds for the same MITE release"() {
-		given:
-		def project = ProjectBuilder.builder().build()
-		project.pluginManager.apply("fish-loom")
-		project.dependencies.add("mappings", "org.moddedmite:yarn:MITE-196+build.2:v2")
-
-		when:
-		MiteMappings.checkYarn(project.configurations.mappings, "MITE-196")
-
-		then:
-		project.configurations.mappings.state == Configuration.State.UNRESOLVED
-	}
-
-	def "reject invalid MITE Yarn dependency #notation before resolution"() {
+	def "accept #notation without resolving the dependency"() {
 		given:
 		def project = ProjectBuilder.builder().build()
 		project.pluginManager.apply("fish-loom")
 		project.dependencies.add("mappings", notation)
 
 		when:
-		MiteMappings.checkYarn(project.configurations.mappings, "MITE-196")
+		MiteMappings.checkDependency(project.configurations.mappings, "196")
+
+		then:
+		project.configurations.mappings.state == Configuration.State.UNRESOLVED
+
+		where:
+		notation << [
+			"org.moddedmite:yarn:196+build.2:v2",
+			"org.moddedmite:intermediary:196:v2"
+		]
+	}
+
+	def "reject invalid MITE dependency #notation before resolution"() {
+		given:
+		def project = ProjectBuilder.builder().build()
+		project.pluginManager.apply("fish-loom")
+		project.dependencies.add("mappings", notation)
+
+		when:
+		MiteMappings.checkDependency(project.configurations.mappings, "196")
 
 		then:
 		thrown(InvalidUserDataException)
@@ -135,12 +141,14 @@ class FishLoomPluginTest extends Specification {
 
 		where:
 		notation << [
-			"net.fabricmc:yarn:MITE-196+build.1:v2",
-			"org.moddedmite:yarn:MITE-197+build.1:v2",
+			"org.moddedmite:intermediary:197:v2",
+			"org.moddedmite:intermediary:196",
+			"net.fabricmc:yarn:196+build.1:v2",
+			"org.moddedmite:yarn:197+build.1:v2",
 			"org.moddedmite:yarn:1.6.4-R196+build.1:v2",
-			"org.moddedmite:yarn:MITE-196+build.0:v2",
-			"org.moddedmite:yarn:MITE-196+build.1:v1",
-			"org.moddedmite:yarn:MITE-196+build.1"
+			"org.moddedmite:yarn:196+build.0:v2",
+			"org.moddedmite:yarn:196+build.1:v1",
+			"org.moddedmite:yarn:196+build.1"
 		]
 	}
 
@@ -148,7 +156,7 @@ class FishLoomPluginTest extends Specification {
 		given:
 		def project = ProjectBuilder.builder().build()
 		project.pluginManager.apply("fish-loom")
-		project.dependencies.add("minecraft", "org.moddedmite:minecraft:MITE-196")
+		project.dependencies.add("minecraft", "org.moddedmite:minecraft:196")
 		project.dependencies.add("fishLoader", "org.moddedmite:FishLoader:4.0.0")
 		project.fishLoom.useLegacyLibraries.set(true)
 
@@ -166,7 +174,7 @@ class FishLoomPluginTest extends Specification {
 		given:
 		def project = ProjectBuilder.builder().build()
 		project.pluginManager.apply("fish-loom")
-		project.dependencies.add("minecraft", "org.moddedmite:minecraft:MITE-196")
+		project.dependencies.add("minecraft", "org.moddedmite:minecraft:196")
 		project.dependencies.add("fishLoader", "org.moddedmite:FishLoader:4.0.0")
 
 		when:
@@ -185,6 +193,24 @@ class FishLoomPluginTest extends Specification {
 		then:
 		def clientError = thrown(InvalidUserDataException)
 		clientError.message.contains("LWJGL 3")
+	}
+
+	def "accept #config with #artifact for 4.0.1"() {
+		given:
+		def project = ProjectBuilder.builder().build()
+		project.pluginManager.apply("fish-loom")
+		project.dependencies.add(config, "org.moddedmite:${artifact}:4.0.1")
+
+		expect:
+		project.fishLoom.loaderVersion.get() == "4.0.1"
+		project.configurations.fishloader.allDependencies*.name == [artifact]
+
+		where:
+		config       | artifact
+		"fishloader" | "fishloader"
+		"fishLoader" | "FishLoader"
+		"fishloader" | "FishLoader"
+		"fishLoader" | "fishloader"
 	}
 
 	def "reject ambiguous FishLoader input #version before resolution"() {
@@ -215,7 +241,7 @@ class FishLoomPluginTest extends Specification {
 		project.pluginManager.apply("fish-loom")
 		project.dependencies.add("minecraft", "com.mojang:minecraft:1.6.4")
 		project.dependencies.add("fishLoader", "org.moddedmite:FishLoader:4.0.0")
-		project.dependencies.add("fishLoader", "org.moddedmite:FishLoader:4.0.1")
+		project.dependencies.add("fishloader", "org.moddedmite:fishloader:4.0.1")
 
 		when:
 		project.fishLoom.gameVersion.get()

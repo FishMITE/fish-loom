@@ -16,22 +16,30 @@ dependencies {
 }
 
 // Only the explicit integration test needs game files. Keep them outside test resources.
-tasks.register('verifyR196', Test) {
-	group = 'verification'
-	description = 'Assemble the local R196 installer and compare with a reference game JAR.'
-	testClassesDirs = sourceSets.test.output.classesDirs
-	classpath = sourceSets.test.runtimeClasspath
-	useJUnitPlatform { includeTags 'r196' }
-	['vanillaJar', 'installerZip', 'referenceJar'].each { key ->
-		def path = providers.gradleProperty(key)
-		if (path.isPresent()) {
-			def input = file(path.get())
-			inputs.file(input)
-			systemProperty key, input.absolutePath
+['195', '196'].each { release ->
+	tasks.register("verify$release", Test) {
+		systemProperty 'release', release
+		group = 'verification'
+		description = "Assemble MITE $release and compare with a reference game JAR."
+		testClassesDirs = sourceSets.test.output.classesDirs
+		classpath = sourceSets.test.runtimeClasspath
+		useJUnitPlatform { includeTags 'mite-release' }
+		['vanillaJar', 'installerZip', 'referenceJar'].each { key ->
+			def path = providers.gradleProperty(key)
+			if (path.isPresent()) {
+				def input = file(path.get())
+				inputs.file(input)
+				systemProperty key, input.absolutePath
+			}
 		}
 	}
 }
 
 test {
-	useJUnitPlatform { excludeTags 'r196' }
+	useJUnitPlatform { excludeTags 'mite-release' }
+}
+
+// Preserve the task name used by existing checkouts.
+tasks.register('verifyR196') {
+	dependsOn 'verify196'
 }

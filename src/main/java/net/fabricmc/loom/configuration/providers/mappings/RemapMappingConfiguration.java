@@ -120,7 +120,12 @@ public final class RemapMappingConfiguration extends MappingConfiguration {
 
 		if (Files.notExists(tinyMappings) || minecraftProvider.refreshDeps() || repair) {
 			TinyJarInfo.extractMappings(inputJar, baseTinyMappings);
-			storeMappings(project, minecraftProvider);
+
+			if (mite && MiteMappings.usesMcp(project)) {
+				MiteMappings.writeMcpMappings(baseTinyMappings, tinyMappings);
+			} else {
+				storeMappings(project, minecraftProvider);
+			}
 		}
 
 		if (Files.notExists(tinyMappingsJar) || minecraftProvider.refreshDeps() || repair) {

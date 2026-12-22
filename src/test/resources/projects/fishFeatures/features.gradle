@@ -44,7 +44,7 @@ tasks.register('namedProbe', JavaExec) {
 tasks.register('productionProbe', JavaExec) {
 	classpath = files(tasks.named('remapJar').flatMap {
 		it.archiveFile
-	}, rawGame, configurations.fishLoader, configurations.fishRuntimeLibraries)
+	}, rawGame, configurations.fishloader, configurations.fishRuntimeLibraries)
 	mainClass = 'probe.Probe'
 	systemProperty 'java.awt.headless', 'true'
 	systemProperty 'minecraft.path', rawGame.singleFile

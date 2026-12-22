@@ -58,7 +58,7 @@ public final class FishLoaderMappedProvider {
 		String inputs = MiteMappingFingerprint.of(project, loader, mappings.tinyMappings, official);
 		String key = Checksum.of("loader-v2:" + tools + ":" + inputs).sha256().hex(32);
 		Path dir = loom.getMinecraftProvider().workingDir().toPath().resolve("fish-loader").resolve(version).resolve(key);
-		Path output = dir.resolve("FishLoader-" + version + "-named.jar");
+		Path output = dir.resolve(loader.getFileName().toString().replaceFirst("[.]jar$", "-named.jar"));
 		Path marker = dir.resolve("loader.sha256");
 
 		synchronized (MinecraftCacheLocks.getCacheLock(dir)) {

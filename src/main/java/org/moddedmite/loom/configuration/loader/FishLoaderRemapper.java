@@ -61,7 +61,16 @@ public final class FishLoaderRemapper {
 				return;
 			}
 
-			String desc = mappings.mapDesc("(Lnet/minecraft/ResourceLocation;)Z", mappings.getNamespaceId("intermediary"), mappings.getNamespaceId(from));
+			int intermediary = mappings.getNamespaceId("intermediary");
+			String signature = "(Lnet/minecraft/ResourceLocation;)Z";
+			var pack = mappings.getClass("net/minecraft/ResourcePack", intermediary);
+			var exists = pack == null ? null : pack.getMethod("resourceExists", signature, intermediary);
+
+			if (exists == null || !"contains".equals(exists.getName(mappings.getNamespaceId("named")))) {
+				return;
+			}
+
+			String desc = mappings.mapDesc(signature, intermediary, mappings.getNamespaceId(from));
 			var method = new IMappingProvider.Member(ROOT + "reload/utils/ModResourcePack", forward ? "contains" : "containsModResource", desc);
 			acceptor.acceptMethod(method, forward ? "containsModResource" : "contains");
 		};

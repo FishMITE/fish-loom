@@ -3,9 +3,13 @@ plugins {
 }
 
 dependencies {
-	minecraft 'org.moddedmite:minecraft:MITE-196'
-	fishLoader "org.moddedmite:FishLoader:${providers.gradleProperty('original').isPresent() ? '4.0.0' : '4.0.1'}"
-	mappings 'org.moddedmite:yarn:MITE-196+build.1:v2'
+	minecraft 'org.moddedmite:minecraft:196'
+	if (providers.gradleProperty('original').isPresent()) {
+		fishLoader 'org.moddedmite:FishLoader:4.0.0'
+	} else {
+		fishloader 'org.moddedmite:fishloader:4.0.1'
+	}
+	mappings 'org.moddedmite:yarn:196+build.1:v2'
 	if (providers.gradleProperty('localBridge').isPresent()) {
 		fishLwjgl3Compatibility files(providers.gradleProperty('localBridge').get())
 	}

@@ -111,10 +111,11 @@ public final class MiteMinecraftProvider extends MergedMinecraftProvider {
 			super.provideJars(javaVersion);
 			final Path client = super.getMinecraftClientJar().toPath();
 			final var installers = getProject().getConfigurations().getByName(FishLoomGradlePlugin.INSTALLER);
-			final Path installer = FishRepositories.resolve("Cannot resolve org.moddedmite:mite-installer:" + game.installerVersion()
+			final String installerVersion = game.installerVersion(getProject().getProviders().gradleProperty("fishInstallerRepo").isPresent());
+			final Path installer = FishRepositories.resolve("Cannot resolve org.moddedmite:mite-installer:" + installerVersion
 					+ "@zip. Check fishInstallerRepo for the MITE installer ZIP.", installers::getSingleFile).toPath();
 			getProject().getLogger().lifecycle(":assembling {}", game.id());
-			MitePatcher.patch(client, installer, output);
+			MitePatcher.patch(client, installer, output, game.release());
 
 			if (getExtension().isConfigurationCacheActive()) {
 				verifyCache(output);
@@ -123,8 +124,10 @@ public final class MiteMinecraftProvider extends MergedMinecraftProvider {
 	}
 
 	private void verifyCache(Path output) throws IOException {
-		var error = getProject().getProviders().of(GameVerification.class, spec ->
-				spec.getParameters().getJar().fileValue(output.toFile())).get();
+		var error = getProject().getProviders().of(GameVerification.class, spec -> {
+			spec.getParameters().getJar().fileValue(output.toFile());
+			spec.getParameters().getRelease().set(game.release());
+		}).get();
 
 		if (!error.isEmpty()) {
 			throw new IOException(error);
@@ -135,12 +138,13 @@ public final class MiteMinecraftProvider extends MergedMinecraftProvider {
 	public abstract static class GameVerification implements ValueSource<String, GameVerification.Parameters> {
 		public interface Parameters extends ValueSourceParameters {
 			RegularFileProperty getJar();
+			org.gradle.api.provider.Property<Integer> getRelease();
 		}
 
 		@Override
 		public String obtain() {
 			try {
-				MitePatcher.verify(getParameters().getJar().get().getAsFile().toPath());
+				MitePatcher.verify(getParameters().getJar().get().getAsFile().toPath(), getParameters().getRelease().get());
 				return "";
 			} catch (IOException e) {
 				return e.toString();

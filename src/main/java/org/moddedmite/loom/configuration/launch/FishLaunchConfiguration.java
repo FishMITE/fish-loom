@@ -51,8 +51,11 @@ public final class FishLaunchConfiguration {
 					"client".equalsIgnoreCase(side) ? runtime.mainClass().client() : runtime.mainClass().server()));
 			run.getDisplayName().convention("MITE " + Character.toUpperCase(run.getName().charAt(0)) + run.getName().substring(1));
 
-			if ("server".equals(run.getName())) {
-				run.getRunDirectory().set(project.file("run-server"));
+			if ("server".equals(run.getName()) || "client".equals(run.getName())) {
+				String base = "server".equals(run.getName()) ? "run-server" : "run";
+				var root = project.getLayout().getProjectDirectory();
+				run.getRunDirectory().set(fish.getGameVersion().map(game ->
+						root.dir(game.release() == 196 ? base : base + "-" + game.release())));
 			}
 
 			run.task(task -> task.getMicrosoftAuthenticationEnabled().set(false));

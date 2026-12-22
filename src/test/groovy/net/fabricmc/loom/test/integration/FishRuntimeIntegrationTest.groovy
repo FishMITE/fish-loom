@@ -53,7 +53,7 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 		def result = runner(SERVER, "-PfishLoaderRepo=empty", "--offline").buildAndFail()
 
 		then:
-		result.output.contains("Cannot resolve org.moddedmite:FishLoader:4.0.1")
+		result.output.contains("Cannot resolve org.moddedmite:fishloader:4.0.1")
 		result.output.contains("fishLoaderRepo")
 		!game.exists()
 
@@ -81,21 +81,21 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 
 		where:
 		module         | version
-		"intermediary" | "MITE-196"
-		"yarn"         | "MITE-196+build.1"
+		"intermediary" | "196"
+		"yarn"         | "196+build.1"
 	}
 
-	def "an empty installer override identifies the exact R196 ZIP"() {
+	def "an empty installer override identifies the exact 196 ZIP"() {
 		when:
 		def result = runner(SERVER, "-PfishInstallerRepo=empty").buildAndFail()
 
 		then:
-		result.output.contains("Cannot resolve org.moddedmite:mite-installer:1.6.4-R196@zip")
+		result.output.contains("Cannot resolve org.moddedmite:mite-installer:196@zip")
 		result.output.contains("fishInstallerRepo")
 		!game.exists()
 	}
 
-	def "assemble R196 and compile a Yarn consumer with no client configuration resolved on the server"() {
+	def "assemble MITE 196 and compile a Yarn consumer with no client configuration resolved on the server"() {
 		when:
 		def result = runBuild(SERVER, "probeServer", "-PserverOnly")
 
@@ -129,11 +129,11 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 	def "a missing 4.0.1 client classifier leaves server setup usable and identifies the exact missing publication"() {
 		given:
 		def repo = new File(projectDir, "server only")
-		def path = "org/moddedmite/FishLoader/4.0.1"
+		def path = "org/moddedmite/fishloader/4.0.1"
 		def input = new File(loaderRepo, path)
 		def output = new File(repo, path)
 		for (String extension : ["pom", "jar"]) {
-			FileUtils.copyFileToDirectory(new File(input, "FishLoader-4.0.1." + extension), output)
+			FileUtils.copyFileToDirectory(new File(input, "fishloader-4.0.1." + extension), output)
 		}
 		def property = "-PfishLoaderRepo=" + repo.toURI().toASCIIString()
 
@@ -142,7 +142,7 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 		def result = runner(CLIENT, property, "--offline").buildAndFail()
 
 		then:
-		result.output.contains("Fish Loom clients require org.moddedmite:FishLoader:4.0.1:lwjgl3")
+		result.output.contains("Fish Loom clients require org.moddedmite:fishloader:4.0.1:lwjgl3")
 		result.output.contains("fishLoaderRepo")
 		!result.output.contains("FishLoader-4.0.0-lwjgl3.jar")
 	}
@@ -168,7 +168,7 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 		def result = runBuild(CLIENT, SERVER, "--offline", "-PcachedGame")
 
 		then:
-		!result.output.contains(":assembling MITE-196")
+		!result.output.contains(":assembling 196")
 		!vanilla.exists()
 		report(CLIENT).size() == 29
 		report(SERVER).size() == 20
@@ -206,7 +206,7 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 		def repaired = runBuild(*args)
 
 		then:
-		repaired.output.contains("Rebuilding invalid MITE-196")
+		repaired.output.contains("Rebuilding invalid 196")
 		Checksum.of(game).sha256().hex() == GAME_SHA256
 		new File(projectDir, "build/reports/fish-loom/${CLIENT}.sha256").text == baseline
 	}
@@ -229,7 +229,7 @@ class FishRuntimeIntegrationTest extends FishIntegrationSpec {
 				assert jar.getEntry("net/minecraft/server/MinecraftServer.class")
 
 				if (file != game) {
-					assert file.name.contains("MITE-196")
+					assert file.name.contains("196")
 					def type = file.name.contains("intermediary") ? "net/minecraft/Minecraft" : "net/minecraft/client/MinecraftClient"
 					assert jar.getEntry(type + ".class")
 					names.add(type)

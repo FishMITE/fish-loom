@@ -27,7 +27,7 @@ class MitePatcherTest {
 
 	@Test
 	void readsOnlyPatchClassesUnderVersionRoot() throws IOException {
-		var root = MiteVersion.R196.classRoot;
+		var root = MiteVersion.V196.classRoot;
 		var data = archive("install.sh", "other/Test.class", root + "nested/B.class", root + "icon.png");
 		assertEquals(Set.of("nested/B.class"), JarAssembler.entries(data, root).keySet());
 	}

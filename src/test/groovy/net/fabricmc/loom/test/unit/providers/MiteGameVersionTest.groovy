@@ -28,6 +28,28 @@ import org.moddedmite.loom.configuration.minecraft.MiteGameVersion
 import spock.lang.Specification
 
 class MiteGameVersionTest extends Specification {
+	def "195 uses its numeric installer and never accepts 196"() {
+		given:
+		def game = MiteGameVersion.parse("195")
+
+		expect:
+		game.release() == 195
+		game.installerVersion(false) == "195"
+		game.installerVersion(true) == "195"
+		game.matches("195")
+		!game.matches("196")
+		!game.matches("MITE-196")
+	}
+
+	def "numeric and legacy IDs share a release but use different mapping coordinates"() {
+		expect:
+		MiteGameVersion.parse("196").id() == "196"
+		MiteGameVersion.parse("196").installerVersion() == "196"
+		MiteGameVersion.parse("196").matches("MITE-196")
+		MiteGameVersion.parse("MITE-196").matches("196")
+		!MiteGameVersion.parse("196").matches("197")
+	}
+
 	def "MITE-196 resolves the vanilla client and installer independently"() {
 		when:
 		def version = MiteGameVersion.parse("MITE-196")
@@ -49,6 +71,9 @@ class MiteGameVersionTest extends Specification {
 
 		where:
 		id << [
+			"197",
+			"0196",
+			"R196",
 			"MITE-197",
 			"1.6.4",
 			"1.6.4-R196",

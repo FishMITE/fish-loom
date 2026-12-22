@@ -41,11 +41,11 @@ abstract class FishIntegrationSpec extends Specification {
 	@Shared
 	File loaderRepo = new File(System.getProperty("fish.test.loaderRepo"))
 	@Shared
-	File bridge = new File(loaderRepo, "org/moddedmite/FishLoader/4.0.1/FishLoader-4.0.1-lwjgl3.jar")
+	File bridge = new File(loaderRepo, "org/moddedmite/fishloader/4.0.1/fishloader-4.0.1-lwjgl3.jar")
 	@Shared
 	File cache = new File(home, "caches/fabric-loom")
 	@Shared
-	File game = new File(cache, "MITE-196/minecraft-mite.jar")
+	File game = new File(cache, "196/minecraft-mite.jar")
 	@Shared
 	File vanilla = new File(game.parentFile, "minecraft-client.jar")
 	@Shared
@@ -58,8 +58,8 @@ abstract class FishIntegrationSpec extends Specification {
 		def repo = new File(System.getProperty("fish.test.mappings"))
 		assert repo.isDirectory(): "Run publishAllPublicationsToTestRepository in mite-mappings first: $repo"
 		def modules = [
-			"intermediary/MITE-196",
-			"yarn/MITE-196+build.1"
+			"intermediary/196",
+			"yarn/196+build.1"
 		]
 
 		for (String module : modules) {

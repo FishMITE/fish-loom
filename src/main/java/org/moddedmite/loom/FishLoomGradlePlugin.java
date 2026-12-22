@@ -55,7 +55,7 @@ import net.fabricmc.loom.util.Constants;
 /** Configures the remapping variant of Loom for FishLoader mod development. */
 public class FishLoomGradlePlugin implements Plugin<Project> {
 	public static final String VERSION = Objects.requireNonNullElse(FishLoomGradlePlugin.class.getPackage().getImplementationVersion(), "dev");
-	public static final String FISH_LOADER = "fishLoader";
+	public static final String FISH_LOADER = "fishloader";
 	public static final String FISH_LOADER_NAMED = "fishLoaderNamed";
 	public static final String INSTALLER = "miteInstaller";
 	public static final String INTERMEDIARY = "miteIntermediary";
@@ -85,6 +85,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		loom.getRuns().configureEach(run -> {
 			run.getSystemProperties().put("fabric.development", "true");
 			run.getSystemProperties().put("fish.runtimeNamespace", "named");
+			run.getSystemProperties().put("fish.gameRelease", fish.getGameVersion().map(game -> Integer.toString(game.release())));
 			run.getSystemProperties().putAll(run.getRuntimeEnvironment()
 					.map(side -> "client".equalsIgnoreCase(side) ? Map.of("fish.lwjgl3", "true") : Map.<String, String>of()));
 		});
@@ -92,7 +93,11 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 
 		var configurations = project.getConfigurations();
 		// The original loader and installer are inputs, never dependencies of the published mod.
-		configurations.register(FISH_LOADER, FishLoomGradlePlugin::configureInput);
+		var legacyLoader = configurations.register("fishLoader", FishLoomGradlePlugin::configureInput);
+		configurations.register(FISH_LOADER, config -> {
+			configureInput(config);
+			config.extendsFrom(legacyLoader.get());
+		});
 		var namedLoader = configurations.register(FISH_LOADER_NAMED, FishLoomGradlePlugin::configureInput);
 		configurations.named(Constants.Configurations.LOADER_DEPENDENCIES, config -> config.extendsFrom(namedLoader.get()));
 		var intermediary = configurations.register(INTERMEDIARY, config -> {
@@ -116,7 +121,9 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 			configureInput(config);
 			config.defaultDependencies(deps -> {
 				var game = fish.getGameVersion().get();
-				deps.add(project.getDependencies().create("org.moddedmite:mite-installer:" + game.installerVersion() + "@zip"));
+				// The public repository still hosts the original ZIP under the upstream coordinate.
+				String version = game.installerVersion(project.getProviders().gradleProperty("fishInstallerRepo").isPresent());
+				deps.add(project.getDependencies().create("org.moddedmite:mite-installer:" + version + "@zip"));
 			});
 		});
 
@@ -130,7 +137,7 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		});
 		configurations.register(LWJGL3, config -> {
 			configureLibrary(config);
-			var bridge = project.files(compatibility.zip(fish.getLoaderVersion(), FishLoaderProvider::compatibilityJar));
+			var bridge = project.files(compatibility.zip(fish.getRuntime(), FishLoaderProvider::compatibilityJar));
 			config.getDependencies().add(project.getDependencies().create(bridge));
 		});
 		configurations.register(LWJGL3_NATIVES, FishLoomGradlePlugin::configureLibrary);
@@ -169,10 +176,10 @@ public class FishLoomGradlePlugin implements Plugin<Project> {
 		});
 	}
 
-	/** Resolve the main loader and both mapping layers before entering Loom's game cache lock. Client artifacts stay lazy. */
+	/** Resolve the main loader and selected mappings before entering Loom's game cache lock. Client artifacts stay lazy. */
 	public static MiteGameVersion setup(Project project) {
 		var game = prepare(project);
-		MiteMappings.checkYarn(project.getConfigurations().getByName(Constants.Configurations.MAPPINGS), game.id());
+		MiteMappings.checkDependency(project.getConfigurations().getByName(Constants.Configurations.MAPPINGS), game.id());
 		var runtime = project.getExtensions().getByType(FishLoomExtension.class).getRuntime().get();
 		MiteMappings.resolve(DependencyInfo.create(project, Constants.Configurations.MAPPINGS));
 		MiteMappings.intermediaryArchive(project);

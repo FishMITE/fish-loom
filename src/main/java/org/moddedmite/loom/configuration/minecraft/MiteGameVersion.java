@@ -28,16 +28,18 @@ import java.util.StringJoiner;
 
 /** Supported MITE releases and the two upstream versions needed to assemble them. */
 public enum MiteGameVersion {
-	R196(196, "1.6.4", "1.6.4-R196");
+	V195("195", 195, "1.6.4"),
+	V196("196", 196, "1.6.4"),
+	LEGACY_196("MITE-196", 196, "1.6.4");
 
 	private final int release;
 	private final String minecraftVersion;
-	private final String installerVersion;
+	private final String id;
 
-	MiteGameVersion(int release, String minecraftVersion, String installerVersion) {
+	MiteGameVersion(String id, int release, String minecraftVersion) {
 		this.release = release;
 		this.minecraftVersion = minecraftVersion;
-		this.installerVersion = installerVersion;
+		this.id = id;
 	}
 
 	public static MiteGameVersion parse(String id) {
@@ -56,7 +58,7 @@ public enum MiteGameVersion {
 
 	/** Logical version used for the game cache and intermediary mappings. */
 	public String id() {
-		return "MITE-" + release;
+		return id;
 	}
 
 	public int release() {
@@ -68,6 +70,24 @@ public enum MiteGameVersion {
 	}
 
 	public String installerVersion() {
-		return installerVersion;
+		return this == LEGACY_196 ? upstreamInstallerVersion() : id;
+	}
+
+	public String installerVersion(boolean customRepository) {
+		return customRepository || this == V195 ? installerVersion() : upstreamInstallerVersion();
+	}
+
+	private String upstreamInstallerVersion() {
+		return minecraftVersion + "-R" + release;
+	}
+
+	public boolean matches(String version) {
+		for (var candidate : values()) {
+			if (candidate.release == release && candidate.id.equals(version)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 }

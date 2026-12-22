@@ -10,10 +10,15 @@ import java.util.HexFormat;
 
 /** Exact input releases and the reproducible, uncompressed game archive. */
 enum MiteVersion {
-	R196(
+	V195(
 			new Archive("Minecraft 1.6.4 client", 4_745_096, "f4513e51c766cdd1d32ca8acd0835d7e16e2851ebea3f2a3b4ce5ae696baf3ae"),
-			new Archive("MITE R196 installer", 9_562_880, "fb7ad265d05749e0cd1e54938f6c36ecbe9ea1d4d90d4a04c519615e1e0218c3"),
-			new Archive("MITE R196 game", 9_315_099, "93b5528d04e667dd6a172fd72d043a0e668c2e4777c31cce5140f0a016090459"),
+			new Archive("MITE 195 installer", 9_548_198, "eb892011d4df6cbf7ee0d069170630f05cc798caa5b2355a381864c1cfb0d083"),
+			new Archive("MITE 195 game", 9_301_106, "136776c462697ecb7043e2e4acac3716ab54d69ef37e51db5dc132af34f5e3bf"),
+			"MITE 1.6.4 Installation Files/1.6.4-MITE/class/", 1186),
+	V196(
+			new Archive("Minecraft 1.6.4 client", 4_745_096, "f4513e51c766cdd1d32ca8acd0835d7e16e2851ebea3f2a3b4ce5ae696baf3ae"),
+			new Archive("MITE 196 installer", 9_562_880, "fb7ad265d05749e0cd1e54938f6c36ecbe9ea1d4d90d4a04c519615e1e0218c3"),
+			new Archive("MITE 196 game", 9_315_099, "93b5528d04e667dd6a172fd72d043a0e668c2e4777c31cce5140f0a016090459"),
 			"MITE 1.6.4 Installation Files/1.6.4-MITE/class/", 1186);
 
 	final Archive client;

@@ -60,7 +60,8 @@ public final class FishLoaderProvider {
 	}
 
 	public static FishLoaderRuntime resolve(Configuration loader, String version, MiteGameVersion game, int javaVersion) {
-		var artifacts = FishRepositories.resolve("Cannot resolve org.moddedmite:FishLoader:" + version
+		String name = loader.getAllDependencies().iterator().next().getName();
+		var artifacts = FishRepositories.resolve("Cannot resolve org.moddedmite:" + name + ":" + version
 				+ ". Check fishLoaderRepo for the main JAR and POM.", () -> loader.getIncoming().getArtifacts().getArtifacts());
 		Check.require(artifacts.size() == 1, "Expected one FishLoader main JAR");
 		var artifact = artifacts.iterator().next();
@@ -68,8 +69,8 @@ public final class FishLoaderProvider {
 		var id = artifact.getId().getComponentIdentifier();
 
 		if (!(id instanceof ModuleComponentIdentifier module) || !"org.moddedmite".equals(module.getGroup())
-				|| !"FishLoader".equals(module.getModule()) || !version.equals(module.getVersion())) {
-			throw new GradleException("Expected org.moddedmite:FishLoader:" + version + ", resolved " + id);
+				|| !name.equals(module.getModule()) || !version.equals(module.getVersion())) {
+			throw new GradleException("Expected org.moddedmite:" + name + ":" + version + ", resolved " + id);
 		}
 
 		try (var jar = new JarFile(file); var input = openMetadata(jar, file, version)) {
@@ -77,7 +78,10 @@ public final class FishLoaderProvider {
 			Check.require(runtime != null && runtime.schemaVersion() == 1, "Expected FishLoader runtime schema 1");
 			Check.require(version.equals(runtime.loaderVersion()), "Expected loaderVersion " + version);
 			Check.require(runtime.javaVersion() >= 25 && javaVersion >= runtime.javaVersion(), "Incompatible FishLoader javaVersion " + runtime.javaVersion());
-			Check.require(new FishLoaderRuntime.Game(game.id(), game.minecraftVersion(), game.release()).equals(runtime.game()), "Expected game " + game.id());
+			var target = runtime.game();
+			Check.require(target != null && java.util.stream.Stream.concat(java.util.stream.Stream.of(target), runtime.compatibleGames().stream())
+					.anyMatch(candidate -> game.matches(candidate.version()) && game.minecraftVersion().equals(candidate.minecraft())
+							&& candidate.release() == game.release()), "Expected game " + game.id());
 			Check.require(runtime.mappings() != null && "mcp".equals(runtime.mappings().namespace()), "Expected MCP mappings");
 			Check.require(runtime.mainClass() != null && runtime.mainClass().client() != null && runtime.mainClass().server() != null,
 					"Missing FishLoader client or server mainClass");
@@ -101,7 +105,7 @@ public final class FishLoaderProvider {
 						&& runtime.mixin().version() != null && !runtime.mixin().version().isBlank(), "Missing embedded Mixin group or version");
 			}
 
-			validateLibraries(runtime);
+			validateLibraries(runtime, name);
 			return runtime;
 		} catch (IOException | RuntimeException e) {
 			throw new GradleException("Cannot read " + METADATA + " from " + file + ": " + e.getMessage(), e);
@@ -123,9 +127,9 @@ public final class FishLoaderProvider {
 		throw new IOException("Missing " + METADATA + ". Use FishLoader 4.0.1 or newer with runtime metadata for named development.");
 	}
 
-	private static void validateLibraries(FishLoaderRuntime runtime) {
+	private static void validateLibraries(FishLoaderRuntime runtime, String name) {
 		var graphics = runtime.lwjgl3();
-		Check.require(graphics != null && ("org.moddedmite:FishLoader:" + runtime.loaderVersion() + ":lwjgl3").equals(graphics.compatibility()),
+		Check.require(graphics != null && ("org.moddedmite:" + name + ":" + runtime.loaderVersion() + ":lwjgl3").equals(graphics.compatibility()),
 				"Expected the matching FishLoader LWJGL 3 compatibility classifier");
 		var modules = new HashSet<String>();
 
@@ -160,9 +164,11 @@ public final class FishLoaderProvider {
 	}
 
 	/** Invoked lazily when a client actually needs the compatibility JAR. */
-	public static File compatibilityJar(Configuration compatibility, String version) {
-		String expected = "org.moddedmite:FishLoader:" + version + ":lwjgl3";
-		String help = "Fish Loom clients require " + expected + ". Check fishLoaderRepo for FishLoader-" + version + "-lwjgl3.jar."
+	public static File compatibilityJar(Configuration compatibility, FishLoaderRuntime runtime) {
+		String version = runtime.loaderVersion();
+		String expected = runtime.lwjgl3().compatibility();
+		String name = expected.split(":")[1];
+		String help = "Fish Loom clients require " + expected + ". Check fishLoaderRepo for " + name + "-" + version + "-lwjgl3.jar."
 				+ ("4.0.0".equals(version) ? " For the original release, supply fishLwjgl3Compatibility files('path/to/FishLoader-4.0.0-lwjgl3.jar')." : "");
 		var artifacts = FishRepositories.resolve(help, () -> compatibility.getIncoming().getArtifacts().getArtifacts());
 
@@ -172,7 +178,7 @@ public final class FishLoaderProvider {
 
 			// Local file overrides have no Maven identity. Validate their contents below.
 			if (artifact.getId().getComponentIdentifier() instanceof ModuleComponentIdentifier module) {
-				Check.require("org.moddedmite".equals(module.getGroup()) && "FishLoader".equals(module.getModule())
+				Check.require("org.moddedmite".equals(module.getGroup()) && name.equals(module.getModule())
 						&& version.equals(module.getVersion()), "Resolved " + module);
 			}
 

@@ -328,7 +328,7 @@ def configureFishIntegration = { Test task ->
 		systemProperty 'fish.test.home', layout.buildDirectory.dir('fish-runtime-test/gradle-home').get().asFile.absolutePath
 		systemProperty 'fish.test.offline', gradle.startParameter.offline
 		systemProperty 'fish.test.mappings', file(providers.gradleProperty('fishMappingsRepo').getOrElse('../mite-mappings/build/test-maven')).absolutePath
-		systemProperty 'fish.test.loaderRepo', file(providers.gradleProperty('fishLoaderRepo').getOrElse('../FishModLoader/build/test-maven')).absolutePath
+		systemProperty 'fish.test.loaderRepo', file(providers.gradleProperty('fishLoaderRepo').getOrElse('../FishModLoader/build/test-maven-lowercase')).absolutePath
 		testLogging {
 			events 'passed', 'failed', 'skipped'
 			exceptionFormat = 'full'
@@ -338,7 +338,7 @@ def configureFishIntegration = { Test task ->
 
 tasks.register('verifyFishRuntime', Test) {
 	configureFishIntegration(it)
-	description = 'Test MITE-196 assembly, FishLoader 4.0.1 and offline client/server runtimes in Gradle TestKit.'
+	description = 'Test 196 assembly, FishLoader 4.0.1 and offline client/server runtimes in Gradle TestKit.'
 	include '**/FishRuntimeIntegrationTest.class'
 }
 
@@ -374,7 +374,7 @@ def fishFeatures = [
 fishFeatures.eachWithIndex { feature, index ->
 	tasks.register("verifyFish${feature}", Test) {
 		configureFishIntegration(it)
-		description = "Verify Fish ${feature} processing on MITE-196."
+		description = "Verify Fish ${feature} processing on 196."
 		include "**/Fish${feature}IntegrationTest.class"
 		if (feature == 'Mixin' || feature == 'Server' || feature == 'Client') {
 			systemProperty 'fish.test.ric', providers.gradleProperty('fishRicJar').map {
@@ -393,7 +393,7 @@ fishFeatures.eachWithIndex { feature, index ->
 
 tasks.register('verifyFishPublication', Test) {
 	configureFishIntegration(it)
-	description = 'Resolve the Fish Loom plugin marker in an independent Gradle build and assemble MITE-196.'
+	description = 'Resolve the Fish Loom plugin marker in an independent Gradle build and assemble 196.'
 	include '**/FishPublicationIntegrationTest.class'
 	dependsOn 'stageFishPublication'
 	systemProperty 'fish.test.pluginRepo', providers.gradleProperty('fishPluginRepo').map {

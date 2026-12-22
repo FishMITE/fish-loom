@@ -47,7 +47,7 @@ public abstract class FishLoomExtension {
 	@Inject
 	public FishLoomExtension(Project project) {
 		gameVersion = declaredVersion(project, Constants.Configurations.MINECRAFT, "minecraft").map(MiteGameVersion::parse);
-		loaderVersion = declaredVersion(project, FishLoomGradlePlugin.FISH_LOADER, "FishLoader");
+		loaderVersion = declaredVersion(project, FishLoomGradlePlugin.FISH_LOADER, "fishloader");
 		runtime = project.getObjects().property(FishLoaderRuntime.class);
 		runtime.set(project.provider(() -> FishLoaderProvider.resolve(
 				project.getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER), loaderVersion.get(), gameVersion.get(),
@@ -80,12 +80,15 @@ public abstract class FishLoomExtension {
 
 	private static Provider<String> declaredVersion(Project project, String configuration, String module) {
 		return project.provider(() -> {
-			var dependencies = project.getConfigurations().getByName(configuration).getDependencies();
+			var dependencies = project.getConfigurations().getByName(configuration).getAllDependencies();
+			boolean loader = FishLoomGradlePlugin.FISH_LOADER.equals(configuration);
 
 			if (dependencies.size() != 1 || !(dependencies.iterator().next() instanceof ExternalModuleDependency dependency)
-					|| !"org.moddedmite".equals(dependency.getGroup()) || !module.equals(dependency.getName())
+					|| !"org.moddedmite".equals(dependency.getGroup())
+					|| !(module.equals(dependency.getName()) || loader && "FishLoader".equals(dependency.getName()))
 					|| dependency.getVersion() == null || dependency.getVersion().isBlank()) {
-				throw new InvalidUserDataException("Declare exactly one " + configuration + " dependency on org.moddedmite:" + module + ":<version>");
+				throw new InvalidUserDataException("Declare exactly one " + configuration + " dependency on org.moddedmite:" + module + ":<version>"
+						+ (loader ? " or org.moddedmite:FishLoader:<version>" : ""));
 			}
 
 			if (!dependency.getArtifacts().isEmpty()) {

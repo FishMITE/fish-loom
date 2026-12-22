@@ -30,7 +30,7 @@ tasks.register('linkNamed', JavaExec) {
 tasks.register('linkProduction', JavaExec) {
 	classpath = files(tasks.named('remapJar').flatMap {
 		it.archiveFile
-	}, 'mod-api.jar', mcp, configurations.fishLoader, configurations.fishRuntimeLibraries)
+	}, 'mod-api.jar', mcp, configurations.fishloader, configurations.fishRuntimeLibraries)
 	mainClass = 'probe.Consumer'
 	args 'net.minecraft.EntityPlayer'
 	if (providers.gradleProperty('original').isPresent()) {

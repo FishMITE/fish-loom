@@ -73,7 +73,7 @@ class FishPublicationIntegrationTest extends FishIntegrationSpec {
 		then:
 		result.output.contains("Fish Loom: $version")
 		result.output.contains("Fabric Loom: $upstream")
-		result.output.contains(":assembling MITE-196")
+		result.output.contains(":assembling 196")
 		result.output.contains("Server classpath OK")
 		result.output.contains("linked with LWJGL 3.")
 		result.task(":remapJar").outcome == SUCCESS
@@ -94,7 +94,7 @@ class FishPublicationIntegrationTest extends FishIntegrationSpec {
 		def repeat = consumerRunner(*args, "--offline").build()
 
 		then:
-		!repeat.output.contains(":assembling MITE-196")
+		!repeat.output.contains(":assembling 196")
 		repeat.output.contains("Server classpath OK")
 		repeat.output.contains("linked with LWJGL 3.")
 	}

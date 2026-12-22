@@ -40,7 +40,7 @@ import net.fabricmc.loom.util.ZipUtils
 @Stepwise
 class FishMappingsIntegrationTest extends FishIntegrationSpec {
 	private static final String TINY = "mappings/mappings.tiny"
-	private static final String YARN = "mappings/org/moddedmite/yarn/MITE-196+build.1/yarn-MITE-196+build.1-v2.jar"
+	private static final String YARN = "mappings/org/moddedmite/yarn/196+build.1/yarn-196+build.1-v2.jar"
 
 	def "Maven mappings preserve the MCP API and link the Yarn constructor across packages"() {
 		given:
@@ -110,7 +110,7 @@ class FishMappingsIntegrationTest extends FishIntegrationSpec {
 
 	def "reject intermediary mappings that disagree with the FishLoader MCP names"() {
 		given:
-		def archive = new File(projectDir, "mappings/org/moddedmite/intermediary/MITE-196/intermediary-MITE-196-v2.jar").toPath()
+		def archive = new File(projectDir, "mappings/org/moddedmite/intermediary/196/intermediary-196-v2.jar").toPath()
 		def original = Files.readAllBytes(archive)
 		def tiny = new String(ZipUtils.unpack(archive, TINY), "UTF-8")
 
@@ -136,6 +136,43 @@ class FishMappingsIntegrationTest extends FishIntegrationSpec {
 
 		then:
 		result.output.contains("Expected Tiny v2 intermediary -> named")
+	}
+
+	def "develop against MCP after Yarn without a Yarn artifact"() {
+		given:
+		FileUtils.deleteDirectory(new File(projectDir, "mappings/org/moddedmite/yarn"))
+		def build = new File(projectDir, "build.gradle")
+		build.text = build.text.replace("yarn:196+build.1", "intermediary:196")
+		new File(projectDir, "src/main/java/probe/RuntimeProbe.java").text = """
+			package probe;
+			import net.minecraft.Minecraft;
+			import net.minecraft.EntityPlayer;
+			import net.xiaoyu233.fml.reload.event.HandleChatCommandEvent;
+
+			public class RuntimeProbe {
+				public static Minecraft client() { return Minecraft.getMinecraft(); }
+				public static void main(String[] args) throws Exception {
+					if (HandleChatCommandEvent.class.getMethod("getPlayer").getReturnType() != EntityPlayer.class)
+						throw new AssertionError();
+					System.out.println("MCP " + args[0]);
+				}
+			}
+		"""
+		def resources = new File(projectDir, "src/main/resources")
+		resources.mkdirs()
+		new File(resources, "fish.mod.json").text = '{"schemaVersion":1,"id":"probe","version":"1.0.0","name":"Probe"}'
+
+		when:
+		def result = runBuild("probeClient", "probeServer", "remapJar", "--offline", "--configuration-cache")
+
+		then:
+		result.output.contains("MCP Client")
+		result.output.contains("MCP Server")
+		new JarFile(new File(projectDir, "build/libs/fish-runtime-test.jar")).withCloseable { jar ->
+			assert jar.manifest.mainAttributes.getValue("Fabric-Mapping-Namespace") == "intermediary"
+			assert jar.getEntry("probe/RuntimeProbe.class") != null
+			true
+		}
 	}
 
 	private List<File> mergedFiles() {

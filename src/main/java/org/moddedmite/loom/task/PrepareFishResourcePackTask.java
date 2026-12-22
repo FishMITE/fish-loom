@@ -51,7 +51,7 @@ public abstract class PrepareFishResourcePackTask extends DefaultTask {
 	public abstract DirectoryProperty getDirectory();
 
 	public PrepareFishResourcePackTask() {
-		onlyIf("No existing R196 resource pack", task -> {
+		onlyIf("No existing MITE resource pack", task -> {
 			var dir = getDirectory().get().getAsFile().toPath();
 			return Files.notExists(dir.resolve(PACK)) && Files.notExists(dir.resolve(PACK + ".zip"));
 		});
@@ -66,7 +66,7 @@ public abstract class PrepareFishResourcePackTask extends DefaultTask {
 			var entry = zip.getEntry("MITE 1.6.4 Installation Files/1.6.4-MITE/" + PACK + ".zip");
 
 			if (entry == null) {
-				throw new IOException("R196 installer is missing " + PACK);
+				throw new IOException("MITE installer is missing " + PACK);
 			}
 
 			var temp = Files.createTempFile(dir, ".mite-", ".part");

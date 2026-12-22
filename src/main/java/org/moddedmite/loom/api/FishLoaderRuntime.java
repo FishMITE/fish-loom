@@ -32,8 +32,9 @@ import java.util.stream.Collectors;
 public record FishLoaderRuntime(int schemaVersion, String loaderVersion, int javaVersion, Game game,
 		Mappings mappings, String accessWidener, MainClass mainClass, List<String> libraries,
 		List<String> bundledLibraries, List<String> legacyLibraries, Lwjgl3 lwjgl3,
-		Capabilities capabilities, Graphics graphics, Mixin mixin) {
+		Capabilities capabilities, Graphics graphics, Mixin mixin, List<Game> compatibleGames) {
 	public FishLoaderRuntime {
+		compatibleGames = compatibleGames == null ? List.of() : List.copyOf(compatibleGames);
 		libraries = List.copyOf(libraries);
 		bundledLibraries = List.copyOf(bundledLibraries);
 		legacyLibraries = List.copyOf(legacyLibraries);
