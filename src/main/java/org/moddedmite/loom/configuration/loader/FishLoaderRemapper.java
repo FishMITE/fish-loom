@@ -53,6 +53,7 @@ import net.fabricmc.tinyremapper.extension.mixin.MixinExtension;
 /** Remap the loader's own classes. Its shaded libraries and multi-release entries stay byte-for-byte intact. */
 public final class FishLoaderRemapper {
 	private static final String ROOT = "net/xiaoyu233/fml/";
+	private static final String BUILTINS = "org/moddedmite/fishloader/";
 
 	private FishLoaderRemapper() {
 	}
@@ -125,6 +126,12 @@ public final class FishLoaderRemapper {
 		try (var fs = FileSystemUtil.getJarFileSystem(input)) {
 			remapper.readClassPath(game);
 			remapper.readInputs(fs.getPath("/" + ROOT));
+			Path builtins = fs.getPath("/" + BUILTINS);
+
+			if (Files.isDirectory(builtins)) {
+				remapper.readInputs(builtins);
+			}
+
 			namedWidener = AccessWidenerUtils.remapAccessWidener(FishAccessWidener.production(ZipUtils.unpack(input, widener)),
 					remapper.getEnvironment().getRemapper(), "intermediary", "named");
 			remapper.apply((name, bytes) -> classes.put(name + ".class", bytes));
@@ -144,7 +151,7 @@ public final class FishLoaderRemapper {
 				copy.setTimeLocal(LocalDateTime.of(2000, 1, 1, 0, 0));
 				target.putNextEntry(copy);
 
-				if (name.startsWith(ROOT) && name.endsWith(".class")) {
+				if ((name.startsWith(ROOT) || name.startsWith(BUILTINS)) && name.endsWith(".class")) {
 					byte[] bytes = classes.remove(name);
 
 					if (bytes == null) {

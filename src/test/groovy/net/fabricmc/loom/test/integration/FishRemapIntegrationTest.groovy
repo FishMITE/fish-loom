@@ -27,6 +27,9 @@ package net.fabricmc.loom.test.integration
 import java.util.jar.JarFile
 
 import org.apache.commons.io.FileUtils
+import org.objectweb.asm.ClassReader
+import org.objectweb.asm.ClassWriter
+import org.objectweb.asm.Opcodes
 import spock.lang.Stepwise
 import spock.lang.Tag
 
@@ -74,6 +77,28 @@ class FishRemapIntegrationTest extends FishIntegrationSpec {
 		then:
 		repaired.output.contains(":remapping FishLoader")
 		Checksum.of(named).sha256().hex() == expected
+	}
+
+	def "remap game types in builtin modules alongside the legacy loader package"() {
+		given:
+		// The compatibility fixture predates builtins. Extend a private copy only.
+		def module = "org/moddedmite/fishloader/4.0.1"
+		def copy = new File(projectDir, "builtin-repo/$module")
+		FileUtils.copyDirectory(new File(loaderRepo, module), copy)
+		def loader = new File(copy, "fishloader-4.0.1.jar")
+		def name = "org/moddedmite/fishloader/builtin/probe/game/Player"
+		def writer = new ClassWriter(0)
+		writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, name, null, "net/minecraft/EntityPlayer", null)
+		writer.visitEnd()
+		ZipUtils.add(loader.toPath(), name + ".class", writer.toByteArray())
+
+		when:
+		runBuild("recordNamedLoader", "-PdevCheck", "-PfishLoaderRepo=builtin-repo", "--rerun-tasks", "--offline")
+		def named = namedLoader()
+
+		then:
+		new ClassReader(ZipUtils.unpack(named.toPath(), name + ".class")).superName == "net/minecraft/entity/player/PlayerEntity"
+		verifyCopy(loader, named)
 	}
 
 	def "compile a Yarn API and publish just its MCP bytecode and Fish metadata"() {
@@ -141,7 +166,7 @@ class FishRemapIntegrationTest extends FishIntegrationSpec {
 					assert copy != null
 					if (entry.name == "fishmodloader.accesswidener") {
 						assert named.getInputStream(copy).text.contains("net/minecraft/block/Block\tmethod_5546")
-					} else if (!entry.name.startsWith("net/xiaoyu233/fml/") || !entry.name.endsWith(".class")) {
+					} else if (!(entry.name.startsWith("net/xiaoyu233/fml/") || entry.name.startsWith("org/moddedmite/fishloader/")) || !entry.name.endsWith(".class")) {
 						assert entry.crc == copy.crc
 					}
 				}
