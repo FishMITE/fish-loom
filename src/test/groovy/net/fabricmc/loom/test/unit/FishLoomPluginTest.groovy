@@ -38,6 +38,24 @@ import spock.lang.Specification
 import net.fabricmc.loom.configuration.providers.minecraft.MinecraftJarConfiguration
 
 class FishLoomPluginTest extends Specification {
+	def "datagen is opt-in and uses separate tasks"() {
+		given:
+		def project = ProjectBuilder.builder().build()
+		project.pluginManager.apply("fish-loom")
+		assert !project.tasks.names.contains("runData")
+
+		when:
+		project.fishLoom.dataGeneration { modId = "example" }
+
+		then:
+		project.sourceSets.names.contains("datagen")
+		project.tasks.runData.args.containsAll(["--all", "--mod", "example"])
+		project.tasks.runServerData.args.contains("--server")
+		project.tasks.runClientData.args.contains("--client")
+		project.tasks.checkGeneratedResources.args.contains("--validate")
+		project.tasks.processResources.dependsOn.contains("runData")
+	}
+
 	def "fish-loom adds lazy MITE inputs to the remapping plugin"() {
 		given:
 		def project = ProjectBuilder.builder().build()

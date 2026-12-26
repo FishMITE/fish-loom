@@ -32,7 +32,7 @@ import java.util.stream.Collectors;
 public record FishLoaderRuntime(int schemaVersion, String loaderVersion, int javaVersion, Game game,
 		Mappings mappings, String accessWidener, MainClass mainClass, List<String> libraries,
 		List<String> bundledLibraries, List<String> legacyLibraries, Lwjgl3 lwjgl3,
-		Capabilities capabilities, Graphics graphics, Mixin mixin, List<Game> compatibleGames) {
+		Capabilities capabilities, Graphics graphics, Mixin mixin, List<Game> compatibleGames, Datagen datagen) {
 	public FishLoaderRuntime {
 		compatibleGames = compatibleGames == null ? List.of() : List.copyOf(compatibleGames);
 		libraries = List.copyOf(libraries);
@@ -42,6 +42,9 @@ public record FishLoaderRuntime(int schemaVersion, String loaderVersion, int jav
 
 	/** Optional additions to schema 1. Older descriptors have no capability declarations. */
 	public record Capabilities(boolean namedDevelopment, boolean intermediaryAccessWidener, boolean headlessServer) {
+	}
+
+	public record Datagen(int version, String mainClass) {
 	}
 
 	public record Graphics(String backend, String windowSystem) {

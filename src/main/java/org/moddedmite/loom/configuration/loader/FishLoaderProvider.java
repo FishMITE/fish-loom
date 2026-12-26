@@ -91,6 +91,12 @@ public final class FishLoaderProvider {
 			requireEntry(jar, runtime.mainClass().server().replace('.', '/') + ".class");
 			requireEntry(jar, "net/xiaoyu233/fml/classloading/Lwjgl3Transformer.class");
 
+			if (runtime.datagen() != null && runtime.datagen().version() == 1) {
+				String entry = runtime.datagen().mainClass();
+				Check.require(entry != null && !entry.isBlank(), "Missing datagen mainClass");
+				requireEntry(jar, entry.replace('.', '/') + ".class");
+			}
+
 			if (runtime.graphics() != null) {
 				Check.require(new FishLoaderRuntime.Graphics("lwjgl3", "sdl3").equals(runtime.graphics()), "Fish Loom requires LWJGL 3 with SDL3");
 			}

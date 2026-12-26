@@ -59,6 +59,22 @@ Run these commands from your mod project. The first run requires an internet con
 | `./gradlew runServer` | Launch a dedicated server |
 | `./gradlew build` | Build the remapped mod JAR in `build/libs/` |
 
+## Generate mod resources
+
+With a loader that declares datagen protocol 1, enable the separate source set in the mod build:
+
+```groovy
+fishLoom {
+    dataGeneration {
+        modId = 'example'
+    }
+}
+```
+
+Implement `org.moddedmite.fishloader.builtin.datagen.game.DataEntrypoint` in `src/datagen/java`. Under `src/datagen/resources/META-INF/services/`, create a file named after the fully qualified interface containing the implementation class name.
+
+Run `./gradlew runData` for both sides, or use `runServerData` and `runClientData` separately. Run `checkGeneratedResources` separately to validate existing output without writing. The build generates and includes only `data/` and `assets/` from `build/generated/datagen`. Use `-PdataMod` or `-PdataOutput` for standalone runs, and `-PdataExisting` for another resource root.
+
 ## Develop Fish Loom
 
 To test a local checkout, add `includeBuild('../fish-loom')` inside the mod project's `pluginManagement` block and omit the version from `id 'fish-loom'`. Adjust the path if the two projects are in different parent directories.

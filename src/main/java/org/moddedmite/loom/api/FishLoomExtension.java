@@ -26,6 +26,7 @@ package org.moddedmite.loom.api;
 
 import javax.inject.Inject;
 
+import org.gradle.api.Action;
 import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.ExternalModuleDependency;
@@ -40,12 +41,14 @@ import net.fabricmc.loom.util.Constants;
 
 /** MITE-specific settings alongside the standard Loom extension. */
 public abstract class FishLoomExtension {
+	private final Project project;
 	private final Provider<MiteGameVersion> gameVersion;
 	private final Provider<String> loaderVersion;
 	private final Property<FishLoaderRuntime> runtime;
 
 	@Inject
 	public FishLoomExtension(Project project) {
+		this.project = project;
 		gameVersion = declaredVersion(project, Constants.Configurations.MINECRAFT, "minecraft").map(MiteGameVersion::parse);
 		loaderVersion = declaredVersion(project, FishLoomGradlePlugin.FISH_LOADER, "fishloader");
 		runtime = project.getObjects().property(FishLoaderRuntime.class);
@@ -58,6 +61,12 @@ public abstract class FishLoomExtension {
 		getLegacyLwjglCompile().convention(false).finalizeValueOnRead();
 		getClientCompileLibraries().convention(loaderVersion.map(version -> !"4.0.0".equals(version))).finalizeValueOnRead();
 		getUseLegacyLibraries().convention(false).finalizeValueOnRead();
+	}
+
+	public void dataGeneration(Action<? super FishDataGenerationSettings> action) {
+		var settings = project.getObjects().newInstance(FishDataGenerationSettings.class);
+		action.execute(settings);
+		FishDataGeneration.configure(project, this, settings);
 	}
 
 	public Provider<MiteGameVersion> getGameVersion() {
