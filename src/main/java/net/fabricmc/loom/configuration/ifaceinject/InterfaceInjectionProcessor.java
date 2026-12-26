@@ -75,8 +75,15 @@ public abstract class InterfaceInjectionProcessor implements MinecraftJarProcess
 	private final String name;
 	private final boolean fromDependencies;
 
+	private final String loaderInterfaces;
+
+	protected InterfaceInjectionProcessor(String name, boolean fromDependencies) {
+		this(name, fromDependencies, "");
+	}
+
 	@Inject
-	public InterfaceInjectionProcessor(String name, boolean fromDependencies) {
+	public InterfaceInjectionProcessor(String name, boolean fromDependencies, String loaderInterfaces) {
+		this.loaderInterfaces = loaderInterfaces;
 		this.name = name;
 		this.fromDependencies = fromDependencies;
 	}
@@ -89,6 +96,10 @@ public abstract class InterfaceInjectionProcessor implements MinecraftJarProcess
 	@Override
 	public InterfaceInjectionProcessor.@Nullable Spec buildSpec(SpecContext context) {
 		List<InjectedInterface> injectedInterfaces = new ArrayList<>();
+
+		if (!loaderInterfaces.isEmpty()) {
+			injectedInterfaces.addAll(InjectedInterface.fromJson("fishloader", com.google.gson.JsonParser.parseString(loaderInterfaces)));
+		}
 
 		injectedInterfaces.addAll(InjectedInterface.fromMods(context.localMods()));
 		// Find the injected interfaces from mods that are both on the compile and runtime classpath.
@@ -250,6 +261,10 @@ public abstract class InterfaceInjectionProcessor implements MinecraftJarProcess
 				return Collections.emptyList();
 			}
 
+			return fromJson(modId, jsonElement);
+		}
+
+		private static List<InjectedInterface> fromJson(String modId, JsonElement jsonElement) {
 			final JsonObject addedIfaces = jsonElement.getAsJsonObject();
 
 			final List<InjectedInterface> result = new ArrayList<>();

@@ -293,11 +293,23 @@ public abstract class CompileConfiguration implements Runnable {
 	private void registerGameProcessors(ConfigContext configContext) {
 		final LoomGradleExtension extension = configContext.extension();
 
+		String loaderInterfaces = "";
 		final boolean enableTransitiveAccessWideners = extension.getEnableTransitiveAccessWideners().get();
 
 		if (getProject().getPlugins().hasPlugin(FishLoomGradlePlugin.class)) {
 			FishAccessWidenerJarProcessor.configureLocal(getProject());
 			var loader = getProject().getConfigurations().getByName(FishLoomGradlePlugin.FISH_LOADER).getSingleFile();
+
+			try (var jar = new java.util.zip.ZipFile(loader)) {
+				var entry = jar.getEntry("META-INF/fishloader/interfaces.json");
+
+				if (entry != null) {
+					loaderInterfaces = new String(jar.getInputStream(entry).readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+				}
+			} catch (IOException e) {
+				throw new UncheckedIOException(e);
+			}
+
 			var runtime = getProject().getExtensions().getByType(FishLoomExtension.class).getRuntime().get();
 			extension.addMinecraftJarProcessor(FishAccessWidenerJarProcessor.class, enableTransitiveAccessWideners, extension.getAccessWidenerPath(), loader.toPath(), runtime.accessWidener());
 		} else {
@@ -311,7 +323,7 @@ public abstract class CompileConfiguration implements Runnable {
 		final InterfaceInjectionExtensionAPI interfaceInjection = extension.getInterfaceInjection();
 
 		if (interfaceInjection.isEnabled()) {
-			extension.addMinecraftJarProcessor(InterfaceInjectionProcessor.class, "fabric-loom:interface-inject", interfaceInjection.getEnableDependencyInterfaceInjection().get());
+			extension.addMinecraftJarProcessor(InterfaceInjectionProcessor.class, "fabric-loom:interface-inject", interfaceInjection.getEnableDependencyInterfaceInjection().get(), loaderInterfaces);
 		}
 
 		if (!extension.getRemapJsrAnnotationsToJetBrains().get()) {
