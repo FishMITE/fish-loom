@@ -54,6 +54,7 @@ import net.fabricmc.tinyremapper.extension.mixin.MixinExtension;
 public final class FishLoaderRemapper {
 	private static final String ROOT = "net/xiaoyu233/fml/";
 	private static final String BUILTINS = "org/moddedmite/fishloader/";
+	private static final String NEOFORGE = "net/neoforged/neoforge/";
 
 	private FishLoaderRemapper() {
 	}
@@ -126,10 +127,13 @@ public final class FishLoaderRemapper {
 		try (var fs = FileSystemUtil.getJarFileSystem(input)) {
 			remapper.readClassPath(game);
 			remapper.readInputs(fs.getPath("/" + ROOT));
-			Path builtins = fs.getPath("/" + BUILTINS);
 
-			if (Files.isDirectory(builtins)) {
-				remapper.readInputs(builtins);
+			for (String prefix : new String[] {BUILTINS, NEOFORGE}) {
+				Path builtins = fs.getPath("/" + prefix);
+
+				if (Files.isDirectory(builtins)) {
+					remapper.readInputs(builtins);
+				}
 			}
 
 			namedWidener = AccessWidenerUtils.remapAccessWidener(FishAccessWidener.production(ZipUtils.unpack(input, widener)),
@@ -151,7 +155,7 @@ public final class FishLoaderRemapper {
 				copy.setTimeLocal(LocalDateTime.of(2000, 1, 1, 0, 0));
 				target.putNextEntry(copy);
 
-				if ((name.startsWith(ROOT) || name.startsWith(BUILTINS)) && name.endsWith(".class")) {
+				if ((name.startsWith(ROOT) || name.startsWith(BUILTINS) || name.startsWith(NEOFORGE)) && name.endsWith(".class")) {
 					byte[] bytes = classes.remove(name);
 
 					if (bytes == null) {

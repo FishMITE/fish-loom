@@ -63,6 +63,10 @@ public abstract class FishLoomExtension {
 		getUseLegacyLibraries().convention(false).finalizeValueOnRead();
 	}
 
+	public void gameTests(String modId) {
+		FishGameTests.configure(project, modId);
+	}
+
 	public void dataGeneration(Action<? super FishDataGenerationSettings> action) {
 		var settings = project.getObjects().newInstance(FishDataGenerationSettings.class);
 		action.execute(settings);
