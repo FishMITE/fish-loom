@@ -11,6 +11,7 @@
 !/.gitignore
 !/.editorconfig
 !/AGENTS.md
+!/CHANGELOG.md
 !/build.gradle
 !/gradle.properties
 !/gradlew
