@@ -29,7 +29,7 @@ Apply the plugin and select your game version, mappings, and loader in `build.gr
 
 ```groovy
 plugins {
-    id 'fish-loom' version '1.0.4'
+    id 'fish-loom' version '1.1.0'
 }
 
 dependencies {
