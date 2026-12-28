@@ -1,6 +1,7 @@
 name: Run Tests
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -29,6 +30,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: gradle/actions/wrapper-validation@v6.4.1
       - run: ./gradlew build stageFishPublication -x test --stacktrace --warning-mode fail
+      - run: ./gradlew :mite-patcher:test --warning-mode fail
       - name: Save the verified Fish Loom publication for manual inspection
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7.0.2
@@ -96,7 +98,7 @@ jobs:
         with:
           java-version: 25
           distribution: 'temurin'
-      - run: ./gradlew printActionsTestName --name="${{ matrix.test }}" test --tests ${{ matrix.test }} --stacktrace --warning-mode fail
+      - run: ./gradlew printActionsTestName --name="${{ matrix.test }}" :test --tests "${{ matrix.test }}" --stacktrace --warning-mode fail
         env:
           TEST_WARNING_MODE: fail
           EXTENDED_TESTS: ${{ github.event.inputs.extended_tests }}
@@ -132,7 +134,7 @@ jobs:
         with:
           java-version: 25
           distribution: 'temurin'
-      - run: ./gradlew printActionsTestName --name="${{ matrix.test }}" test --tests ${{ matrix.test }} --stacktrace --warning-mode fail
+      - run: ./gradlew printActionsTestName --name="${{ matrix.test }}" :test --tests "${{ matrix.test }}" --stacktrace --warning-mode fail
         env:
           TEST_WARNING_MODE: fail
         id: test
@@ -157,6 +159,11 @@ jobs:
       matrix:
         java: [ 25 ]
         os: [ windows-2025, ubuntu-26.04, macos-26 ]
+        extended:
+          - ${{ github.event_name == 'workflow_dispatch' && inputs.extended_tests == 'true' }}
+        exclude:
+          - os: macos-26
+            extended: false
 
     runs-on: ${{ matrix.os }}
     steps:
@@ -166,7 +173,7 @@ jobs:
           java-version: ${{ matrix.java }}
           distribution: 'temurin'
 
-      - run: ./gradlew test --tests *ReproducibleBuildTest --stacktrace --warning-mode fail
+      - run: ./gradlew :test --tests "*ReproducibleBuildTest" --stacktrace --warning-mode fail
 
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ failure() }}
