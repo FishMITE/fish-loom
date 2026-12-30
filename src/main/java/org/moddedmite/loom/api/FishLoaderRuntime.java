@@ -44,7 +44,7 @@ public record FishLoaderRuntime(int schemaVersion, String loaderVersion, int jav
 	public record Capabilities(boolean namedDevelopment, boolean intermediaryAccessWidener, boolean headlessServer) {
 	}
 
-	public record Datagen(int version, String mainClass) {
+	public record Datagen(int version, String mainClass, String registrationMain, String publicationMain) {
 	}
 
 	public record Graphics(String backend, String windowSystem) {

@@ -49,7 +49,25 @@ class FishLoomPluginTest extends Specification {
 
 		then:
 		project.sourceSets.names.contains("datagen")
-		project.tasks.runData.args.containsAll(["--all", "--mod", "example"])
+		project.tasks.checkServerDataRegistration.args == ["server", "example"]
+		project.tasks.checkClientDataRegistration.args == ["client", "example"]
+		project.tasks.checkDataRegistration.dependsOn.containsAll([
+			"checkServerDataRegistration",
+			"checkClientDataRegistration"
+		])
+		project.tasks.runData.args.containsAll([
+			"--server",
+			"--client",
+			"--mod",
+			"example"
+		])
+		project.tasks.runData.dependsOn.containsAll([
+			"generateMainServerData",
+			"generateMainClientData"
+		])
+		project.tasks.generateMainServerData.workingDir != project.tasks.generateMainClientData.workingDir
+		project.tasks.generateCheckServerData.args.contains("--validate")
+		project.tasks.generateCheckServerData.workingDir != project.tasks.generateMainServerData.workingDir
 		project.tasks.runServerData.args.contains("--server")
 		project.tasks.runClientData.args.contains("--client")
 		project.tasks.checkGeneratedResources.args.contains("--validate")
