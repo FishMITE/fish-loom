@@ -54,7 +54,7 @@ final class FishDataGeneration {
 		var configs = project.getConfigurations();
 		var shared = project.files(main.getOutput().getClassesDirs(),
 				configs.named(FishLoomGradlePlugin.FISH_LOADER_NAMED), configs.named(FishLoomGradlePlugin.RUNTIME_LIBRARIES));
-		data.setCompileClasspath(data.getCompileClasspath().plus(shared));
+		data.setCompileClasspath(data.getCompileClasspath().plus(shared).plus(main.getCompileClasspath()));
 		data.setRuntimeClasspath(data.getRuntimeClasspath().plus(shared));
 		var props = project.getProviders();
 		var output = project.getLayout().getBuildDirectory().dir("generated/datagen");
@@ -69,8 +69,8 @@ final class FishDataGeneration {
 		var entry = fish.getRuntime().map(runtime -> {
 			var info = runtime.datagen();
 
-			if (info == null || info.version() != 2 || info.mainClass() == null || info.mainClass().isBlank()) {
-				throw new InvalidUserDataException("FishLoader " + runtime.loaderVersion() + " requires datagen protocol 2 for runData");
+			if (info == null || info.version() != 3 || info.mainClass() == null || info.mainClass().isBlank()) {
+				throw new InvalidUserDataException("FishLoader " + runtime.loaderVersion() + " requires datagen protocol 3 for runData");
 			}
 
 			if (info.publicationMain() == null || info.publicationMain().isBlank()) {
@@ -95,10 +95,9 @@ final class FishDataGeneration {
 				var work = workers.dir(group + "/" + flag);
 				tasks.register("generate" + group + side + "Data", JavaExec.class, task -> {
 					task.getMainClass().set(entry.map(FishLoaderRuntime.Datagen::mainClass));
-					task.setClasspath(data.getRuntimeClasspath());
-					task.systemProperty("java.awt.headless", "true");
+					task.classpath(data.getRuntimeClasspath());
+					configureWorker(project, fish, main, task, side.equals("Client"));
 					task.setWorkingDir(work.getAsFile());
-					task.doFirst(t -> task.getWorkingDir().mkdirs());
 					task.args("--" + flag, "--output", work.dir("resources").getAsFile().getAbsolutePath());
 
 					for (File root : existing) {
@@ -167,12 +166,32 @@ final class FishDataGeneration {
 	}
 
 	// Load the mod from compiled classes and raw resources. processResources already depends on runData.
-	private static void configureRegistration(Project project, FishLoomExtension fish, FishDataGenerationSettings settings, SourceSet main) {
-		var tasks = project.getTasks();
+	private static void configureWorker(Project project, FishLoomExtension fish, SourceSet main, JavaExec task, boolean client) {
 		var configs = project.getConfigurations();
 		var game = LoomGradleExtension.get(project).getMinecraftJars(MappingsNamespace.NAMED);
 		var mod = project.files(main.getOutput().getClassesDirs(), "src/main/resources");
 		var runtime = configs.named(main.getRuntimeClasspathConfigurationName());
+		task.classpath(mod, runtime, game);
+		task.systemProperty("fabric.development", "true");
+		task.systemProperty("fish.runtimeNamespace", "named");
+		task.systemProperty("java.awt.headless", "true");
+
+		if (client) {
+			task.classpath(configs.named(FishLoomGradlePlugin.LWJGL3), configs.named(FishLoomGradlePlugin.LWJGL3_NATIVES));
+			task.systemProperty("fish.lwjgl3", "true");
+		}
+
+		var release = fish.getGameVersion().map(version -> Integer.toString(version.release()));
+		task.doFirst(t -> {
+			task.getWorkingDir().mkdirs();
+			task.systemProperty("fish.gameRelease", release.get());
+			task.systemProperty("minecraft.path", game.getSingleFile().getAbsolutePath());
+			task.systemProperty("fabric.classPathGroups", mod.getAsPath());
+		});
+	}
+
+	private static void configureRegistration(Project project, FishLoomExtension fish, FishDataGenerationSettings settings, SourceSet main) {
+		var tasks = project.getTasks();
 		var root = project.getLayout().getBuildDirectory().dir("data-registration");
 		var launcher = fish.getRuntime().map(metadata -> {
 			var info = metadata.datagen();
@@ -189,30 +208,13 @@ final class FishDataGeneration {
 			tasks.register(client ? "checkClientDataRegistration" : "checkServerDataRegistration", JavaExec.class, task -> {
 				task.setGroup("verification");
 				task.getMainClass().set(launcher);
-				task.classpath(mod, runtime, game);
-				task.systemProperty("fabric.development", "true");
-				task.systemProperty("fish.runtimeNamespace", "named");
-				task.systemProperty("java.awt.headless", "true");
-
-				if (client) {
-					task.classpath(configs.named(FishLoomGradlePlugin.LWJGL3), configs.named(FishLoomGradlePlugin.LWJGL3_NATIVES));
-					task.systemProperty("fish.lwjgl3", "true");
-				}
-
+				configureWorker(project, fish, main, task, client);
 				task.setWorkingDir(root.get().dir(side).getAsFile());
 				task.args(side);
 
 				if (settings.getModId().isPresent()) {
 					task.args(settings.getModId().get());
 				}
-
-				var release = fish.getGameVersion().map(version -> Integer.toString(version.release()));
-				task.doFirst(t -> {
-					task.getWorkingDir().mkdirs();
-					task.systemProperty("fish.gameRelease", release.get());
-					task.systemProperty("minecraft.path", game.getSingleFile().getAbsolutePath());
-					task.systemProperty("fabric.classPathGroups", mod.getAsPath());
-				});
 			});
 		}
 

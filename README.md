@@ -61,7 +61,7 @@ Run these commands from your mod project. The first run requires an internet con
 
 ## Generate mod resources
 
-With a loader that declares datagen protocol 2, enable the separate source set in the mod build:
+With a loader that declares datagen protocol 3, enable the separate source set in the mod build:
 
 ```groovy
 fishLoom {
@@ -75,7 +75,7 @@ Implement `org.moddedmite.fishloader.builtin.highway.game.datagen.DataEntrypoint
 
 Run `./gradlew checkDataRegistration` with a loader that declares `datagen.registrationMain` to compare item IDs, block IDs and item forms in separate client and server JVMs. It uses compiled main classes and raw `src/main/resources` without generating packs. Set `modId` to the ID declared in your mod descriptor.
 
-Run `./gradlew runData` for both sides, or use `runServerData` and `runClientData` separately. Each side runs in a separate JVM under `build/datagen-workers`. The publish task combines identical files and rejects conflicting bytes. Run `checkGeneratedResources` separately to regenerate in isolated directories and compare without changing the published files. The build generates and includes only `data/` and `assets/` from `build/generated/datagen`. Use `-PdataMod` or `-PdataOutput` for standalone runs, and `-PdataExisting` for another resource root.
+Run `./gradlew runData` for both sides, or use `runServerData` and `runClientData` separately. Each side loads the compiled mod, raw main resources and runtime dependencies through Knot before gathering data. Register custom conditions in the mod registration event. Each side runs in a separate JVM under `build/datagen-workers`. The publish task combines identical files and rejects conflicting bytes. Run `checkGeneratedResources` separately to regenerate in isolated directories and compare without changing the published files. The build generates and includes only `data/` and `assets/` from `build/generated/datagen`. Use `-PdataMod` or `-PdataOutput` for standalone runs, and `-PdataExisting` for another resource root.
 
 ## Develop Fish Loom
 

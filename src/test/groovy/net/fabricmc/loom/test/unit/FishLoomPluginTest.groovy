@@ -66,6 +66,10 @@ class FishLoomPluginTest extends Specification {
 			"generateMainClientData"
 		])
 		project.tasks.generateMainServerData.workingDir != project.tasks.generateMainClientData.workingDir
+		project.tasks.generateMainServerData.systemProperties["fish.runtimeNamespace"] == "named"
+		project.tasks.generateMainClientData.systemProperties["fish.lwjgl3"] == "true"
+		!project.tasks.generateMainServerData.systemProperties.containsKey("fish.lwjgl3")
+		project.tasks.generateCheckServerData.systemProperties["fabric.development"] == "true"
 		project.tasks.generateCheckServerData.args.contains("--validate")
 		project.tasks.generateCheckServerData.workingDir != project.tasks.generateMainServerData.workingDir
 		project.tasks.runServerData.args.contains("--server")

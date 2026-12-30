@@ -91,7 +91,7 @@ public final class FishLoaderProvider {
 			requireEntry(jar, runtime.mainClass().server().replace('.', '/') + ".class");
 			requireEntry(jar, "net/xiaoyu233/fml/classloading/Lwjgl3Transformer.class");
 
-			if (runtime.datagen() != null && runtime.datagen().version() == 2) {
+			if (runtime.datagen() != null && runtime.datagen().version() == 3) {
 				String publisher = runtime.datagen().publicationMain();
 				Check.require(publisher != null && !publisher.isBlank(), "Missing datagen publicationMain");
 				requireEntry(jar, publisher.replace('.', '/') + ".class");
