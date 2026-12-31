@@ -1,8 +1,12 @@
 # Fish Loom 更新日志
 
-## 未发布
+## 1.2.0
 
-- 修复多项目测试筛选错误，避免推送标签时重复运行测试。macOS 测试改为手动扩展测试。
+- DataGen 升级至协议 3，入口迁移至 `org.moddedmite.fishloader.builtin.highway.game.datagen.DataEntrypoint`。
+- 双端 DataGen 改为在独立 JVM 中加载模组与游戏类路径执行，发布时合并相同文件并拒绝冲突。
+- `checkGeneratedResources` 改为在隔离目录重新生成并比对，不修改已发布文件。
+- 新增 `checkDataRegistration`，校验客户端与服务端的物品、方块 ID 及物品形态是否一致。
+- 修复多项目测试筛选错误，避免推送标签时重复运行测试，macOS 测试改为手动触发。
 
 ## 1.1.0
 
