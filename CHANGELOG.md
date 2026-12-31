@@ -1,5 +1,11 @@
 # Fish Loom 更新日志
 
+## 1.2.1
+
+- 全局 Gradle 缓存目录从 `caches/fabric-loom` 迁移至 `caches/fish-loom`（项目级 `.gradle/loom-cache` 保持不变）。
+- 支持 FishLoader 运行时声明的 Vulkan 依赖，在对应平台自动加载非内置的 Vulkan 库与本地库。
+- 完善 FishLoader 重映射：同步重映射包内 `net/minecraft/` 类以及 Mixin `@At(value = "CONSTANT", args = "classValue=...")` 中的类名，并更新映射缓存版本。
+
 ## 1.2.0
 
 - DataGen 升级至协议 3，入口迁移至 `org.moddedmite.fishloader.builtin.highway.game.datagen.DataEntrypoint`。

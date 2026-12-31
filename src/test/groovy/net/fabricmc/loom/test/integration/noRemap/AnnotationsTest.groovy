@@ -131,7 +131,7 @@ class AnnotationsTest extends Specification implements GradleProjectTestTrait {
 	}
 
 	private static File getAnnotationsCache(GradleProject gradle, Path annotationsJar) {
-		return new File(gradle.gradleHomeDir, "caches/fabric-loom/${MINECRAFT_VERSION}/${getAnnotationsIdentifier(annotationsJar)}")
+		return new File(gradle.gradleHomeDir, "caches/fish-loom/${MINECRAFT_VERSION}/${getAnnotationsIdentifier(annotationsJar)}")
 	}
 
 	private static String getMinecraftArtifactVersion(Path annotationsJar) {

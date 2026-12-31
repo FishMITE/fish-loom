@@ -43,7 +43,7 @@ abstract class FishIntegrationSpec extends Specification {
 	@Shared
 	File bridge = new File(loaderRepo, "org/moddedmite/fishloader/4.0.1/fishloader-4.0.1-lwjgl3.jar")
 	@Shared
-	File cache = new File(home, "caches/fabric-loom")
+	File cache = new File(home, "caches/fish-loom")
 	@Shared
 	File game = new File(cache, "196/minecraft-mite.jar")
 	@Shared
@@ -68,7 +68,7 @@ abstract class FishIntegrationSpec extends Specification {
 		}
 
 		// Keep the private download cache for --offline runs, but exercise assembly and both remaps every time.
-		assert cache.canonicalFile == new File(new File(".").canonicalFile, "build/fish-runtime-test/gradle-home/caches/fabric-loom")
+		assert cache.canonicalFile == new File(new File(".").canonicalFile, "build/fish-runtime-test/gradle-home/caches/fish-loom")
 		restoreClient()
 		Files.deleteIfExists(game.toPath())
 		Files.deleteIfExists(new File(game.parentFile, "mite-mcp-v2.tiny").toPath())

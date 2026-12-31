@@ -11,7 +11,7 @@ To create an ID:
 4. Copy the **Application (client) ID** from the application's overview page.
 
 Run `microsoftLogin` once to sign in. Loom stores the encrypted account in
-`<GRADLE_USER_HOME>/caches/fabric-loom/microsoft-auth.json`, so it can be reused by every project.
+`<GRADLE_USER_HOME>/caches/fish-loom/microsoft-auth.json`, so it can be reused by every project.
 The `runClient` task refreshes the account and passes a Minecraft access token to the game.
 If authentication fails, the game still starts without an authenticated account.
 

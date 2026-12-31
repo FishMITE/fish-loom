@@ -45,8 +45,8 @@ class EncryptionKeyStoreFactoryTest extends Specification {
 
 	def "uses distinct key names for distinct Gradle user homes"() {
 		expect:
-		EncryptionKeyStoreFactory.keyNameFor(tempDir.resolve("first/caches/fabric-loom/microsoft-auth.json")) !=
-				EncryptionKeyStoreFactory.keyNameFor(tempDir.resolve("second/caches/fabric-loom/microsoft-auth.json"))
+		EncryptionKeyStoreFactory.keyNameFor(tempDir.resolve("first/caches/fish-loom/microsoft-auth.json")) !=
+				EncryptionKeyStoreFactory.keyNameFor(tempDir.resolve("second/caches/fish-loom/microsoft-auth.json"))
 	}
 
 	@Requires({

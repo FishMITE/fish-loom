@@ -35,6 +35,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import org.moddedmite.loom.configuration.accesswidener.FishAccessWidener;
+import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -55,6 +56,7 @@ public final class FishLoaderRemapper {
 	private static final String ROOT = "net/xiaoyu233/fml/";
 	private static final String BUILTINS = "org/moddedmite/fishloader/";
 	private static final String NEOFORGE = "net/neoforged/neoforge/";
+	private static final String MINECRAFT = "net/minecraft/";
 
 	private FishLoaderRemapper() {
 	}
@@ -115,6 +117,69 @@ public final class FishLoaderRemapper {
 		}
 	}
 
+	// TinyRemapper's MixinExtension does not remap class names inside @At(value="CONSTANT", args="classValue=...").
+	private static void mapMixinClassValues(Map<String, byte[]> classes, MappingTree mappings) {
+		int from = mappings.getNamespaceId("intermediary");
+		int to = mappings.getNamespaceId("named");
+		String atDescriptor = "Lorg/spongepowered/asm/mixin/injection/At;";
+
+		for (var entry : classes.entrySet()) {
+			byte[] original = entry.getValue();
+			boolean[] changed = {false};
+			var reader = new ClassReader(original);
+			var writer = new ClassWriter(reader, 0);
+			reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+				@Override
+				public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+					return new MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+						@Override
+						public AnnotationVisitor visitAnnotation(String desc, boolean visible) {
+							return wrap(super.visitAnnotation(desc, visible), atDescriptor.equals(desc), false);
+						}
+					};
+				}
+
+				private AnnotationVisitor wrap(AnnotationVisitor delegate, boolean inAt, boolean inArgs) {
+					if (delegate == null) {
+						return null;
+					}
+
+					return new AnnotationVisitor(Opcodes.ASM9, delegate) {
+						@Override
+						public void visit(String name, Object value) {
+							if (inArgs && value instanceof String arg && arg.startsWith("classValue=")) {
+								String className = arg.substring("classValue=".length());
+								String internal = className.replace('.', '/');
+								String mapped = mappings.mapClassName(internal, from, to);
+
+								if (!mapped.equals(internal)) {
+									value = "classValue=" + mapped.replace('/', '.');
+									changed[0] = true;
+								}
+							}
+
+							super.visit(name, value);
+						}
+
+						@Override
+						public AnnotationVisitor visitAnnotation(String name, String desc) {
+							return wrap(super.visitAnnotation(name, desc), atDescriptor.equals(desc), false);
+						}
+
+						@Override
+						public AnnotationVisitor visitArray(String name) {
+							return wrap(super.visitArray(name), inAt, inAt && "args".equals(name));
+						}
+					};
+				}
+			}, 0);
+
+			if (changed[0]) {
+				entry.setValue(writer.toByteArray());
+			}
+		}
+	}
+
 	static void remap(Path input, Path game, MappingTree mappings, String widener, Path output) throws IOException {
 		byte[] namedWidener;
 		Map<String, byte[]> classes = new ConcurrentHashMap<>();
@@ -128,7 +193,7 @@ public final class FishLoaderRemapper {
 			remapper.readClassPath(game);
 			remapper.readInputs(fs.getPath("/" + ROOT));
 
-			for (String prefix : new String[] {BUILTINS, NEOFORGE}) {
+			for (String prefix : new String[] {BUILTINS, NEOFORGE, MINECRAFT}) {
 				Path builtins = fs.getPath("/" + prefix);
 
 				if (Files.isDirectory(builtins)) {
@@ -144,6 +209,7 @@ public final class FishLoaderRemapper {
 		}
 
 		mapLaunchResources(classes, mappings);
+		mapMixinClassValues(classes, mappings);
 
 		try (var source = new JarFile(input.toFile()); var target = new ZipOutputStream(Files.newOutputStream(output))) {
 			var entries = source.entries();
@@ -155,7 +221,7 @@ public final class FishLoaderRemapper {
 				copy.setTimeLocal(LocalDateTime.of(2000, 1, 1, 0, 0));
 				target.putNextEntry(copy);
 
-				if ((name.startsWith(ROOT) || name.startsWith(BUILTINS) || name.startsWith(NEOFORGE)) && name.endsWith(".class")) {
+				if ((name.startsWith(ROOT) || name.startsWith(BUILTINS) || name.startsWith(NEOFORGE) || name.startsWith(MINECRAFT)) && name.endsWith(".class")) {
 					byte[] bytes = classes.remove(name);
 
 					if (bytes == null) {

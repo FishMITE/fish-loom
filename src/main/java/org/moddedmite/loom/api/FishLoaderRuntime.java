@@ -32,7 +32,7 @@ import java.util.stream.Collectors;
 public record FishLoaderRuntime(int schemaVersion, String loaderVersion, int javaVersion, Game game,
 		Mappings mappings, String accessWidener, MainClass mainClass, List<String> libraries,
 		List<String> bundledLibraries, List<String> legacyLibraries, Lwjgl3 lwjgl3,
-		Capabilities capabilities, Graphics graphics, Mixin mixin, List<Game> compatibleGames, Datagen datagen) {
+		Capabilities capabilities, Graphics graphics, Mixin mixin, List<Game> compatibleGames, Datagen datagen, Vulkan vulkan) {
 	public FishLoaderRuntime {
 		compatibleGames = compatibleGames == null ? List.of() : List.copyOf(compatibleGames);
 		libraries = List.copyOf(libraries);
@@ -64,6 +64,13 @@ public record FishLoaderRuntime(int schemaVersion, String loaderVersion, int jav
 
 	public record Lwjgl3(String compatibility, List<String> libraries, Map<String, List<String>> natives) {
 		public Lwjgl3 {
+			libraries = List.copyOf(libraries);
+			natives = natives.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
+		}
+	}
+
+	public record Vulkan(List<String> libraries, Map<String, List<String>> natives) {
+		public Vulkan {
 			libraries = List.copyOf(libraries);
 			natives = natives.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> List.copyOf(entry.getValue())));
 		}

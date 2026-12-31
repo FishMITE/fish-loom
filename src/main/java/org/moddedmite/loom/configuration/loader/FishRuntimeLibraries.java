@@ -27,6 +27,7 @@ package org.moddedmite.loom.configuration.loader;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.Project;
@@ -60,10 +61,32 @@ public final class FishRuntimeLibraries {
 		});
 		configurations.named(FishLoomGradlePlugin.LEGACY_LIBRARIES, config ->
 				config.getDependencies().addAll(modules(project, runtime.legacyLibraries())));
-		var lwjgl = configurations.named(FishLoomGradlePlugin.LWJGL3, config ->
-				config.getDependencies().addAll(modules(project, graphics.libraries())));
-		var natives = configurations.named(FishLoomGradlePlugin.LWJGL3_NATIVES, config ->
-				config.getDependencies().addAllLater(platform.map(key -> modules(project, graphics.natives().get(key)))));
+		var lwjgl = configurations.named(FishLoomGradlePlugin.LWJGL3, config -> {
+			config.getDependencies().addAll(modules(project, graphics.libraries()));
+
+			if (runtime.vulkan() != null) {
+				var bundled = runtime.bundledLibraries().stream()
+						.map(coord -> coord.substring(0, coord.lastIndexOf(':')))
+						.collect(Collectors.toUnmodifiableSet());
+				var extra = runtime.vulkan().libraries().stream()
+						.filter(coord -> !bundled.contains(coord.substring(0, coord.lastIndexOf(':'))))
+						.toList();
+				config.getDependencies().addAllLater(platform.map(key -> {
+					var vkNatives = runtime.vulkan().natives().get(key);
+					return vkNatives != null && !vkNatives.isEmpty() ? modules(project, extra) : List.of();
+				}));
+			}
+		});
+		var natives = configurations.named(FishLoomGradlePlugin.LWJGL3_NATIVES, config -> {
+			config.getDependencies().addAllLater(platform.map(key -> modules(project, graphics.natives().get(key))));
+
+			if (runtime.vulkan() != null) {
+				config.getDependencies().addAllLater(platform.map(key -> {
+					var vkNatives = runtime.vulkan().natives().get(key);
+					return vkNatives != null && !vkNatives.isEmpty() ? modules(project, vkNatives) : List.of();
+				}));
+			}
+		});
 
 		// Reuse the validated bridge and Java bindings without adding natives to compilation.
 		var extension = project.getExtensions().getByType(FishLoomExtension.class);
